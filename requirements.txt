@@ -5,7 +5,7 @@ scikit-learn==1.9.0
 joblib
 xgboost
 shap
-matplotlib
+matplotlib>=3.11.2
 seaborn
 plotly
 pyarrow==23.0.1

@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 *.pyo
+*.egg-info/
+build/
+dist/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -27,3 +30,6 @@ env/
 
 # Temporary files
 *.log
+
+# Regenerated during model training; too large to ship
+models/random_forest.pkl

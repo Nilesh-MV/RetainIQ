@@ -5,6 +5,8 @@
 
 import os
 
+from retainiq.config import BUSINESS_ASSUMPTIONS, LOGISTIC_REGRESSION_MODEL_PATH
+
 import joblib
 import pandas as pd
 import plotly.graph_objects as go
@@ -24,9 +26,7 @@ TEAL = "#0F766E"
 LOW, MID, HIGH = "#2F855A", "#B7791F", "#C53030"
 
 # ---------------- LOAD EXISTING MODEL ----------------
-MODEL_PATH = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "models", "logistic_regression.pkl")
-)
+MODEL_PATH = str(LOGISTIC_REGRESSION_MODEL_PATH)
 
 
 @st.cache_resource
@@ -62,11 +62,7 @@ CV_ROC_AUC = 0.8459
 
 # Illustrative assumptions only: the dataset does not contain retention-offer costs,
 # customer lifetime value, or offer success rates.
-DEFAULT_BUSINESS = {
-    "retained_value": 600,
-    "offer_cost": 50,
-    "offer_success": 0.30,
-}
+DEFAULT_BUSINESS = BUSINESS_ASSUMPTIONS.copy()
 
 # ---------------- STYLING ----------------
 st.markdown(
@@ -301,7 +297,7 @@ sb.selectbox(
 # NOTE: inside a `with sb.expander(...)` block, widgets must use `st.` (not `sb.`),
 # otherwise they are drawn in the sidebar root and the expander stays empty.
 with sb.expander("Account and billing", expanded=True):
-    tenure = st.slider("Tenure (months)", min_value=0, max_value=72, key="tenure")
+    tenure = st.slider("Tenure (months)", min_value=1, max_value=72, key="tenure")
     contract = st.selectbox(
         "Contract", ["Month-to-month", "One year", "Two year"], key="contract"
     )
@@ -676,7 +672,7 @@ with tab_whatif:
     )
 
     rows = []
-    for hypothetical_tenure in range(0, 73, 3):
+    for hypothetical_tenure in range(1, 73, 3):
         hypothetical_row = customer_data.copy()
         hypothetical_row["tenure"] = hypothetical_tenure
         hypothetical_row["TotalCharges"] = hypothetical_tenure * monthly_charges
