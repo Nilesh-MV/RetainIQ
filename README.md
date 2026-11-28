@@ -368,6 +368,7 @@ RetainIQ/
 │   ├── oof_predictions.csv
 │   ├── segments.csv
 │   ├── sensitivity_grid.csv
+│   ├── tier_cutoffs.json
 │   └── figures/
 │       ├── at_risk_segments.png
 │       ├── calibration_oof_comparison.png
@@ -392,6 +393,9 @@ RetainIQ/
 │   ├── dashboard_what_if_analysis.png
 │   └── dashboard_model_performance.png
 │
+├── .github/
+│   └── workflows/
+│       └── ci.yml
 ├── .gitignore
 ├── pyproject.toml
 ├── requirements.txt
@@ -402,28 +406,41 @@ RetainIQ/
 
 ## ⚙️ Installation & Setup
 
+Requires **Python 3.12+**.
+
 ```bash
 # Clone the repository
 git clone https://github.com/Nilesh-MV/RetainIQ.git
 cd RetainIQ
 
 # Create a virtual environment
-python -m venv venv
-source venv/bin/activate   # On Windows: venv\Scripts\activate
+python -m venv .venv
+source .venv/bin/activate   # On Windows: .venv\Scripts\activate
 
-# Install dependencies and editable retainiq package
+# Install pinned dependencies and the editable retainiq package (-e .)
 pip install -r requirements.txt
-pip install -e .
 ```
 
 ---
 
-## ▶️ Running the Dashboard
+## ▶️ Reproducing, Testing & Running the App
 
 ```bash
-cd app
-streamlit run app.py
+# 1. Rebuild models/final_model.pkl, models/model_meta.json, and reports/tier_cutoffs.json
+#    and verify test metrics match reports/metrics.json within 1e-4:
+python scripts/train.py --check
+
+# (Reference only: scripts/evaluate_test.py was the single-run script that produced reports/metrics.json)
+
+# 2. Run linter and full test suite (includes single-customer and portfolio page AppTests):
+ruff check --select E,F .
+pytest -v
+
+# 3. Launch the multi-page Streamlit app (single customer + Customer Portfolio batch page):
+streamlit run app/app.py
 ```
+
+> **Deployment note (Streamlit Community Cloud):** `requirements.txt` pins `scikit-learn==1.9.0`, `xgboost==3.4.1`, `shap==0.54.1`, `pandas==3.1.1`, `numpy==2.5.5`, `streamlit==1.67.0`, and `imbalanced-learn==0.14.2`, and ends with `-e .` so `import retainiq` works without `sys.path` hacks. At startup, both app pages compare installed package versions and the `reports/frozen.json` hash against `models/model_meta.json` and display a non-crashing warning if the runtime differs.
 
 ---
 
