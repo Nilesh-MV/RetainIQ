@@ -44,6 +44,7 @@ def compute_aggregated_shap(
     pipeline: Pipeline,
     raw_df: pd.DataFrame,
     background_df: pd.DataFrame | None = None,
+    explainer=None,
 ) -> dict:
     """Compute SHAP values on transformed features and sum one-hot columns back to raw columns.
 
@@ -76,11 +77,11 @@ def compute_aggregated_shap(
         raw_shap = np.asarray(explainer.shap_values(X_trans_dense))
         base_value = float(np.asarray(explainer.expected_value).ravel()[0])
     else:
-        explainer = shap.TreeExplainer(model)
-        raw_shap = np.asarray(explainer.shap_values(X_trans_dense))
+        tree_explainer = shap.TreeExplainer(model) if explainer is None else explainer
+        raw_shap = np.asarray(tree_explainer.shap_values(X_trans_dense))
         if raw_shap.ndim == 3:
             raw_shap = raw_shap[:, :, 1]
-        ev_arr = np.asarray(explainer.expected_value).ravel()
+        ev_arr = np.asarray(tree_explainer.expected_value).ravel()
         base_value = float(ev_arr[-1])
 
     agg_df = pd.DataFrame(0.0, index=raw_df.index, columns=original_cols)
@@ -103,12 +104,15 @@ def explain_customer(
     row_df: pd.DataFrame,
     top_k: int = 5,
     background_df: pd.DataFrame | None = None,
+    explainer=None,
 ) -> dict:
     """Return top-k aggregated SHAP drivers (log-odds) and predicted probability for one customer."""
     if len(row_df) != 1:
         raise ValueError(f"explain_customer expects exactly 1 row, got {len(row_df)}.")
 
-    res = compute_aggregated_shap(pipeline, row_df, background_df=background_df)
+    res = compute_aggregated_shap(
+        pipeline, row_df, background_df=background_df, explainer=explainer
+    )
     shap_row = res["shap_values"].iloc[0]
     raw_row = row_df.iloc[0]
 

@@ -1,0 +1,11 @@
+{
+  "training_date": "2026-11-28",
+  "frozen_json_sha256": "b74157d709eb232a2512ebe97eebe3911aaa5c88be995d7a2f66e9a7f041f3de",
+  "versions": {
+    "python": "3.13.7",
+    "scikit-learn": "1.9.0",
+    "xgboost": "3.4.1",
+    "shap": "0.54.1",
+    "pandas": "3.1.1"
+  }
+}

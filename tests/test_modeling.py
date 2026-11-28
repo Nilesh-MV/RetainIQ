@@ -1,4 +1,6 @@
 """Unit tests for modeling pipeline, profit calculation, and saved final model."""
+import json
+
 import joblib
 import numpy as np
 import pandas as pd
@@ -8,9 +10,11 @@ from retainiq.config import MODEL_DIR, PROJECT_ROOT, RANDOM_SEED
 from retainiq.data import split_data
 from retainiq.modeling import (
     build_pipeline,
+    check_model_metadata,
     compute_decile_table,
     compute_expected_profit,
     compute_ranked_profit_curve,
+    write_model_metadata,
 )
 
 
@@ -89,3 +93,14 @@ def test_decile_table_and_business_impact_match_metrics():
         expected = tp * 130 - fp * 50
         assert expected == 23890
         assert impact["test"]["model_profit_at_frozen_threshold"] == expected
+
+
+def test_model_metadata_check_detects_mismatch(tmp_path):
+    meta_file = tmp_path / "model_meta.json"
+    meta = write_model_metadata(meta_path=meta_file)
+    assert check_model_metadata(meta_path=meta_file) == []
+
+    meta["versions"]["scikit-learn"] = "0.0.0"
+    meta_file.write_text(json.dumps(meta))
+    warnings = check_model_metadata(meta_path=meta_file)
+    assert any("scikit-learn" in w for w in warnings)

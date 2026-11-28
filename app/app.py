@@ -1,16 +1,32 @@
 # ============================================
 # RETAINIQ - CUSTOMER CHURN INTELLIGENCE
-# Redesigned Streamlit dashboard using the existing trained pipeline.
+# Single-customer dashboard backed by frozen XGBoost pipeline & single-source modules.
 # ============================================
 
+import json
 import os
-
-from retainiq.config import BUSINESS_ASSUMPTIONS, LOGISTIC_REGRESSION_MODEL_PATH
+from pathlib import Path
 
 import joblib
 import pandas as pd
 import plotly.graph_objects as go
+import shap
 import streamlit as st
+
+from retainiq.config import (
+    BUSINESS_ASSUMPTIONS,
+    FIGURES_DIR,
+    FINAL_MODEL_PATH,
+    FROZEN_PATH,
+    METRICS_PATH,
+    TIER_CUTOFFS_PATH,
+    compute_break_even_threshold,
+    get_frozen_threshold,
+)
+from retainiq.explain import explain_customer
+from retainiq.modeling import check_model_metadata
+from retainiq.schema import ALLOWED_CATEGORIES, validate_input
+from retainiq.scoring import load_tier_cutoffs, score_customers
 
 # ---------------- PAGE CONFIG ----------------
 st.set_page_config(
@@ -25,43 +41,58 @@ INK, MUTED, LINE = "#12212B", "#5B6B76", "#DCE2E6"
 TEAL = "#0F766E"
 LOW, MID, HIGH = "#2F855A", "#B7791F", "#C53030"
 
-# ---------------- LOAD EXISTING MODEL ----------------
-MODEL_PATH = str(LOGISTIC_REGRESSION_MODEL_PATH)
+# ---------------- LOAD MODEL & REPORTS ----------------
+MODEL_PATH = str(FINAL_MODEL_PATH)
 
 
 @st.cache_resource
 def load_model(model_path: str, modified_time: float):
-    """Load the fitted sklearn pipeline once per app process."""
-    del modified_time  # Used in the cache key to refresh after the file changes.
+    """Load the fitted frozen pipeline once per app process."""
+    del modified_time
     return joblib.load(model_path)
+
+
+@st.cache_resource
+def load_tree_explainer(_model):
+    """Cache the SHAP TreeExplainer for fast (<2s) single-customer explanations."""
+    return shap.TreeExplainer(_model.named_steps["model"])
+
+
+@st.cache_data
+def load_reports():
+    frozen = json.loads(Path(FROZEN_PATH).read_text())
+    metrics = json.loads(Path(METRICS_PATH).read_text())
+    tier_cutoffs = load_tier_cutoffs(TIER_CUTOFFS_PATH)
+    return frozen, metrics, tier_cutoffs
 
 
 if not os.path.isfile(MODEL_PATH):
     st.error(
-        "The trained model was not found at `models/logistic_regression.pkl`. "
-        "Keep this app at `app/app.py` and verify that the model file exists."
+        "The trained frozen model was not found at `models/final_model.pkl`. "
+        "Run `python scripts/train.py` from the repository root to build it."
     )
     st.stop()
 
 try:
     model = load_model(MODEL_PATH, os.path.getmtime(MODEL_PATH))
+    explainer = load_tree_explainer(model)
+    frozen_cfg, metrics_cfg, tier_cutoffs = load_reports()
 except Exception as exc:
     st.error(
-        "RetainIQ could not load the saved model. Check that the model was created "
-        "with a compatible scikit-learn version and that the required packages are installed."
+        "RetainIQ could not load the frozen model or report artifacts. "
+        "Verify `models/final_model.pkl` and `reports/` exist and dependencies match."
     )
     st.exception(exc)
     st.stop()
 
-MODEL_NAME = "Logistic Regression"
+meta_warnings = check_model_metadata()
+if meta_warnings:
+    st.warning("Environment / artifact metadata mismatch detected:\n- " + "\n- ".join(meta_warnings))
 
-# Actual evaluation values from the project's notebook evaluation.
-ROC_AUC = 0.8362
-TEST_ACCURACY = 0.8031
-CV_ROC_AUC = 0.8459
-
-# Illustrative assumptions only: the dataset does not contain retention-offer costs,
-# customer lifetime value, or offer success rates.
+MODEL_NAME = f"Frozen {frozen_cfg['model_family'].upper()}"
+FROZEN_THRESHOLD = get_frozen_threshold()
+TEST_PR_AUC = float(metrics_cfg["pr_auc"])
+TEST_ROC_AUC = float(metrics_cfg["roc_auc"])
 DEFAULT_BUSINESS = BUSINESS_ASSUMPTIONS.copy()
 
 # ---------------- STYLING ----------------
@@ -107,14 +138,14 @@ section[data-testid="stSidebar"] [data-testid="stExpander"] summary {{ font-weig
 }}
 .riq-prob-label {{ color:{MUTED}; font-size:14px; margin-top:6px; }}
 .riq-pill {{ font-size:14px; font-weight:700; padding:7px 14px; border-radius:999px; color:#FFF; }}
-.riq-msg {{ color:{INK}; font-size:15px; line-height:1.55; margin:18px 0 30px; max-width:640px; }}
+.riq-msg {{ color:{INK}; font-size:15px; line-height:1.55; margin:18px 0 30px; max-width:680px; }}
 .ruler {{ position:relative; height:16px; border-radius:8px; display:flex; }}
 .ruler .z {{ height:100%; }}
 .ruler .z.first {{ border-radius:8px 0 0 8px; }}
 .ruler .z.last {{ border-radius:0 8px 8px 0; }}
 .ruler .tick {{
     position:absolute; top:-4px; width:2px; height:24px; background:{INK};
-    opacity:.45; transform:translateX(-50%);
+    opacity:.55; transform:translateX(-50%);
 }}
 .ruler .pin {{
     position:absolute; top:-8px; width:6px; height:32px; background:{INK};
@@ -137,7 +168,6 @@ section[data-testid="stSidebar"] [data-testid="stExpander"] summary {{ font-weig
 .stTabs [data-baseweb="tab"] {{ font-weight:600; padding:10px 14px; }}
 [data-testid="stMetric"] {{ background:#FFF; border:1px solid {LINE}; border-radius:10px; padding:14px 16px; }}
 [data-testid="stDataFrame"] {{ border:1px solid {LINE}; border-radius:8px; }}
-.riq-foot {{ color:{MUTED}; font-size:12px; margin-top:40px; padding-top:16px; border-top:1px solid {LINE}; }}
 @media (max-width:640px) {{ .riq-prob {{ font-size:52px; }} .riq-card {{ padding:20px; }} }}
 @media (prefers-reduced-motion: reduce) {{ * {{ transition:none !important; animation:none !important; }} }}
 
@@ -147,7 +177,6 @@ section[data-testid="stSidebar"] [data-testid="stExpander"] summary {{ font-weig
     font-size:13px; color:{INK}; background:#FFF; border:1px solid {LINE};
     border-radius:999px; padding:5px 12px;
 }}
-.riq-disclaimer {{ color:{MUTED}; font-size:12px; margin-top:6px; line-height:1.5; }}
 [data-testid="stSidebarUserContent"] {{ padding-top:1rem; }}
 footer {{ visibility:hidden; }}
 .stTabs {{ margin-top:10px; }}
@@ -175,15 +204,11 @@ def style_fig(fig, height=320, **layout):
 
 def show(fig):
     """Display a Plotly chart without the toolbar."""
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
 
 def render_html(markup: str):
-    """Render trusted, app-generated HTML with st.markdown (works on older Streamlit versions).
-
-    Indentation and blank lines are stripped first: Markdown treats indented lines as code
-    blocks and ends an HTML block at a blank line, which would break the cards.
-    """
+    """Render trusted, app-generated HTML with st.markdown."""
     cleaned = "\n".join(line.strip() for line in markup.splitlines() if line.strip())
     st.markdown(cleaned, unsafe_allow_html=True)
 
@@ -227,8 +252,11 @@ PRESETS = {
     },
 }
 
-# Keys and defaults for the sidebar widgets. Using session state lets the
-# preset selector update the actual widget values rather than just its labels.
+THRESHOLD_MODES = [
+    f"Frozen OOF threshold ({FROZEN_THRESHOLD:.1%})",
+    "Theoretical break-even from inputs",
+]
+
 WIDGET_DEFAULTS = {
     "tenure": 12,
     "contract": "Month-to-month",
@@ -249,7 +277,7 @@ WIDGET_DEFAULTS = {
     "senior": 0,
     "partner": "No",
     "dependents": "No",
-    # Business assumptions (same keys as DEFAULT_BUSINESS). Presets must not reset these.
+    "threshold_mode": THRESHOLD_MODES[0],
     **DEFAULT_BUSINESS,
 }
 
@@ -259,7 +287,6 @@ def apply_preset():
     selected = st.session_state.get("customer_preset", "Blank customer")
     values = {**WIDGET_DEFAULTS, **PRESETS.get(selected, {})}
 
-    # Service add-ons must be valid for the selected internet service.
     if values["internet"] == "No":
         for key in ("security", "backup", "device", "tech", "tv", "movies"):
             values[key] = "No internet service"
@@ -274,11 +301,10 @@ def apply_preset():
         values["lines"] = "No"
 
     for key, value in values.items():
-        if key not in DEFAULT_BUSINESS:  # keep the user's business assumptions
+        if key not in DEFAULT_BUSINESS and key != "threshold_mode":
             st.session_state[key] = value
 
 
-# Initialize state once, before creating the widgets.
 for key, value in WIDGET_DEFAULTS.items():
     if key not in st.session_state:
         st.session_state[key] = value
@@ -294,13 +320,9 @@ sb.selectbox(
     on_change=apply_preset,
 )
 
-# NOTE: inside a `with sb.expander(...)` block, widgets must use `st.` (not `sb.`),
-# otherwise they are drawn in the sidebar root and the expander stays empty.
 with sb.expander("Account and billing", expanded=True):
     tenure = st.slider("Tenure (months)", min_value=1, max_value=72, key="tenure")
-    contract = st.selectbox(
-        "Contract", ["Month-to-month", "One year", "Two year"], key="contract"
-    )
+    contract = st.selectbox("Contract", list(ALLOWED_CATEGORIES["Contract"]), key="contract")
     monthly_charges = st.number_input(
         "Monthly charges ($)", min_value=0.0, max_value=200.0, step=0.5, key="monthly"
     )
@@ -310,30 +332,24 @@ with sb.expander("Account and billing", expanded=True):
         max_value=10000.0,
         step=10.0,
         key="total",
-        help="Use the customer's recorded total charges when known. For the example profiles, this is prefilled.",
+        help="Use the customer's recorded total charges when known. Example profiles prefill tenure × monthly.",
     )
     payment_method = st.selectbox(
         "Payment method",
-        [
-            "Electronic check",
-            "Mailed check",
-            "Bank transfer (automatic)",
-            "Credit card (automatic)",
-        ],
+        list(ALLOWED_CATEGORIES["PaymentMethod"]),
         key="payment",
     )
     paperless_billing = st.selectbox(
-        "Paperless billing", ["Yes", "No"], key="paperless"
+        "Paperless billing", list(ALLOWED_CATEGORIES["PaperlessBilling"]), key="paperless"
     )
 
 with sb.expander("Services", expanded=True):
     internet_service = st.selectbox(
-        "Internet service", ["DSL", "Fiber optic", "No"], key="internet"
+        "Internet service", list(ALLOWED_CATEGORIES["InternetService"]), key="internet"
     )
 
     def service_addon(label, key):
         if internet_service == "No":
-            # Force the exact category used in the original training data.
             st.session_state[key] = "No internet service"
             return st.selectbox(label, ["No internet service"], key=key, disabled=True)
         options = ["Yes", "No"]
@@ -348,7 +364,9 @@ with sb.expander("Services", expanded=True):
     streaming_tv = service_addon("Streaming TV", "tv")
     streaming_movies = service_addon("Streaming movies", "movies")
 
-    phone_service = st.selectbox("Phone service", ["Yes", "No"], key="phone")
+    phone_service = st.selectbox(
+        "Phone service", list(ALLOWED_CATEGORIES["PhoneService"]), key="phone"
+    )
     if phone_service == "No":
         st.session_state["lines"] = "No phone service"
         multiple_lines = st.selectbox(
@@ -360,15 +378,26 @@ with sb.expander("Services", expanded=True):
         multiple_lines = st.selectbox("Multiple lines", ["Yes", "No"], key="lines")
 
 with sb.expander("Household", expanded=False):
-    gender = st.selectbox("Gender", ["Male", "Female"], key="gender")
+    gender = st.selectbox("Gender", list(ALLOWED_CATEGORIES["gender"]), key="gender")
     senior_citizen = st.selectbox("Senior citizen", [0, 1], key="senior")
-    partner = st.selectbox("Partner", ["Yes", "No"], key="partner")
-    dependents = st.selectbox("Dependents", ["Yes", "No"], key="dependents")
+    partner = st.selectbox("Partner", list(ALLOWED_CATEGORIES["Partner"]), key="partner")
+    dependents = st.selectbox("Dependents", list(ALLOWED_CATEGORIES["Dependents"]), key="dependents")
 
-with sb.expander("Business assumptions", expanded=False):
+with sb.expander("Decision threshold & assumptions", expanded=False):
     st.caption(
-        "Illustrative assumptions only. The Telco dataset does not contain retention-offer costs, "
+        "Illustrative assumptions only. The Telco dataset contains no retention-offer costs, "
         "customer value, or offer success data."
+    )
+    threshold_mode = st.radio(
+        "Operating threshold rule",
+        THRESHOLD_MODES,
+        key="threshold_mode",
+        help=(
+            f"The frozen threshold ({FROZEN_THRESHOLD:.1%}) was selected on the flat training-OOF "
+            "expected-profit plateau (22%–27%). The theoretical break-even threshold "
+            "= cost / (success * retained_value) assumes perfectly calibrated probabilities and "
+            "linear unit economics; uncalibrated scores and empirical variance explain why they can differ."
+        ),
     )
     retained_value = st.number_input(
         "Value of a retained customer ($)",
@@ -392,8 +421,7 @@ with sb.expander("Business assumptions", expanded=False):
         key="offer_success",
     )
 
-# ---------------- BUILD MODEL INPUT ----------------
-# Keep these names and categories aligned with the original training dataset.
+# ---------------- BUILD & VALIDATE MODEL INPUT ----------------
 customer_data = pd.DataFrame(
     {
         "gender": [gender],
@@ -419,40 +447,60 @@ customer_data = pd.DataFrame(
 )
 
 try:
-    churn_probability = float(model.predict_proba(customer_data)[0][1])
-except Exception as exc:
-    st.error(
-        "The model could not score the customer profile. This usually means the saved "
-        "pipeline expects different feature names or categories. Check that the model was "
-        "trained on the same 19 input columns used by this app."
+    validated_data, input_warnings = validate_input(customer_data)
+    break_even_threshold = compute_break_even_threshold(offer_cost, offer_success, retained_value)
+    use_break_even = threshold_mode == THRESHOLD_MODES[1]
+    active_threshold = break_even_threshold if use_break_even else FROZEN_THRESHOLD
+    scored = score_customers(
+        model, validated_data, threshold=active_threshold, tier_cutoffs=tier_cutoffs
     )
+except Exception as exc:
+    st.error("Could not validate or score the entered customer profile.")
     st.exception(exc)
     st.stop()
 
-# ---------------- BUSINESS THRESHOLD ----------------
-threshold = offer_cost / (offer_success * retained_value)
-high_cut = min(threshold, 1.0)
-low_cut = high_cut / 2.0
+for w in input_warnings:
+    st.warning(w)
+
+churn_probability = float(scored["churn_probability"].iloc[0])
+priority_tier = str(scored["priority_tier"].iloc[0])
+decision_flag = bool(scored["decision"].iloc[0])
+
+# ---------------- TIER & DECISION DISPLAY ----------------
+low_cut = float(tier_cutoffs["medium_min"])
+high_cut = float(tier_cutoffs["high_min"])
 expected_gain = churn_probability * offer_success * retained_value - offer_cost
-break_even_unreachable = threshold >= 1.0
+break_even_unreachable = active_threshold >= 1.0
 
 if break_even_unreachable:
     risk_label, risk_color = "No offer priority", MUTED
     risk_message = (
-        "The break-even threshold is at or above 100%, so no possible churn probability "
+        "The active break-even threshold is at or above 100%, so no churn probability "
         "can produce positive expected value under these assumptions."
     )
-elif churn_probability < low_cut:
-    risk_label, risk_color = "Low offer priority", LOW
-    risk_message = "The predicted churn probability is well below the illustrative break-even point. Continue regular engagement."
-elif churn_probability < high_cut:
-    risk_label, risk_color = "Medium offer priority", MID
-    risk_message = "The predicted churn probability is below the illustrative break-even point. Consider low-cost actions and continue monitoring."
-else:
-    risk_label, risk_color = "High offer priority", HIGH
+elif priority_tier == "Low":
+    risk_label, risk_color = "Low risk tier", LOW
     risk_message = (
-        "The predicted churn probability meets or exceeds the illustrative break-even point. "
-        "A retention offer may be worth considering under these assumptions."
+        f"Risk falls in OOF deciles 6–10 (< {low_cut:.1%}). "
+        + ("Below the active decision threshold; continue regular engagement."
+           if not decision_flag
+           else "Meets the active threshold despite Low tier.")
+    )
+elif priority_tier == "Medium":
+    risk_label, risk_color = "Medium risk tier", MID
+    risk_message = (
+        f"Risk falls in OOF deciles 3–5 ({low_cut:.1%}–{high_cut:.1%}). "
+        + ("Meets or exceeds the active threshold; a retention offer is flagged."
+           if decision_flag
+           else "Below the active threshold; consider low-cost monitoring.")
+    )
+else:
+    risk_label, risk_color = "High risk tier", HIGH
+    risk_message = (
+        f"Risk falls in the top 20% of training OOF risk (>= {high_cut:.1%}, deciles 1–2). "
+        + ("Meets or exceeds the active threshold; high-priority outreach flagged."
+           if decision_flag
+           else "Below the active threshold under current cost assumptions.")
     )
 
 # ---------------- HEADER ----------------
@@ -461,52 +509,44 @@ render_html(
 <div class="riq-top">
   <div>
     <div class="riq-brand riq-display">RetainIQ</div>
-    <div class="riq-sub">Score a telecom customer, understand the model's signal, and explore retention decisions.</div>
+    <div class="riq-sub">Score a telecom customer, inspect local SHAP drivers, and compare targeting thresholds.</div>
   </div>
-  <div class="riq-chip"><b>{MODEL_NAME}</b> &nbsp;|&nbsp; ROC-AUC {ROC_AUC:.3f}</div>
+  <div class="riq-chip"><b>{MODEL_NAME}</b> &nbsp;|&nbsp; Test PR-AUC {TEST_PR_AUC:.3f} &nbsp;|&nbsp; ROC-AUC {TEST_ROC_AUC:.3f}</div>
 </div>
 """
 )
 
-# Quick summary of the profile being scored, so the page makes sense without the sidebar.
 snapshot = [
     f"{int(tenure)} months tenure",
     contract,
-    "No internet service"
-    if internet_service == "No"
-    else f"{internet_service} internet",
+    "No internet service" if internet_service == "No" else f"{internet_service} internet",
     f"&#36;{monthly_charges:,.2f} per month",
     payment_method,
 ]
-render_html(
-    '<div class="riq-snap">'
-    + "".join(f"<span>{item}</span>" for item in snapshot)
-    + "</div>"
-)
+render_html('<div class="riq-snap">' + "".join(f"<span>{item}</span>" for item in snapshot) + "</div>")
 
 # ---------------- RESULT CARD ----------------
 p_pct, low_pct, high_pct = churn_probability * 100, low_cut * 100, high_cut * 100
-ruler_low = max(0.0, min(low_pct, 100.0))
-ruler_high = max(ruler_low, min(high_pct, 100.0))
+tick_pct = min(max(active_threshold * 100, 0.0), 100.0)
 
 zone_labels = "".join(
     f'<span style="left:{(start + end) / 2}%">{name}</span>'
     for name, start, end in (
-        ("Low", 0, ruler_low),
-        ("Medium", ruler_low, ruler_high),
-        ("High", ruler_high, 100),
+        ("Low", 0, low_pct),
+        ("Medium", low_pct, high_pct),
+        ("High", high_pct, 100),
     )
     if end - start >= 8
 )
-tick = (
-    ""
-    if break_even_unreachable
-    else f'<div class="tick" style="left:{ruler_high}%"></div>'
-)
+tick = "" if break_even_unreachable else f'<div class="tick" style="left:{tick_pct}%"></div>'
 ruler_note = (
-    "No churn probability below 100% reaches break-even under these assumptions."
+    "Break-even threshold is >= 100%; no offer yields positive expected value."
     if break_even_unreachable
-    else f"The dark tick marks break-even at {threshold:.1%}. Above it, an offer is expected to pay for itself."
+    else (
+        f"Risk bands from OOF deciles (Low < {low_cut:.1%}, Medium {low_cut:.1%}–{high_cut:.1%}, "
+        f"High >= {high_cut:.1%}). Dark tick marks active cutoff at {active_threshold:.1%} "
+        f"(frozen OOF cutoff: {FROZEN_THRESHOLD:.1%}; theoretical break-even: {break_even_threshold:.1%})."
+    )
 )
 
 render_html(
@@ -515,15 +555,15 @@ render_html(
   <div class="riq-row">
     <div>
       <div class="riq-prob">{p_pct:.1f}%</div>
-      <div class="riq-prob-label">Estimated chance this customer churns</div>
+      <div class="riq-prob-label">Predicted churn probability ({MODEL_NAME})</div>
     </div>
     <span class="riq-pill" style="background:{risk_color}">{risk_label}</span>
   </div>
   <div class="riq-msg">{risk_message}</div>
   <div class="ruler">
-    <div class="z first" style="width:{ruler_low}%; background:{LOW}55"></div>
-    <div class="z" style="width:{ruler_high - ruler_low}%; background:{MID}66"></div>
-    <div class="z last" style="width:{100 - ruler_high}%; background:{HIGH}66"></div>
+    <div class="z first" style="width:{low_pct}%; background:{LOW}55"></div>
+    <div class="z" style="width:{high_pct - low_pct}%; background:{MID}66"></div>
+    <div class="z last" style="width:{100 - high_pct}%; background:{HIGH}66"></div>
     {tick}
     <div class="pin" style="left:{p_pct}%"></div>
   </div>
@@ -536,7 +576,7 @@ render_html(
 decision = (
     "No profitable offer"
     if break_even_unreachable
-    else ("Consider an offer" if churn_probability >= threshold else "Hold off")
+    else ("Consider an offer" if decision_flag else "Hold off")
 )
 gain_color = TEAL if expected_gain >= 0 else HIGH
 render_html(
@@ -544,20 +584,20 @@ render_html(
 <div class="riq-tiles">
   <div class="riq-tile"><div class="l">Illustrative decision</div>
     <div class="v" style="color:{risk_color}">{decision}</div>
-    <div class="n">Based on the assumptions you selected</div></div>
+    <div class="n">Active cutoff: {"Above 100%" if break_even_unreachable else f"{active_threshold:.1%}"}</div></div>
   <div class="riq-tile"><div class="l">Expected net value per targeted customer</div>
     <div class="v" style="color:{gain_color}">{"+" if expected_gain >= 0 else "-"}&#36;{abs(expected_gain):,.2f}</div>
-    <div class="n">churn probability × offer success × retained value − offer cost</div></div>
-  <div class="riq-tile"><div class="l">Break-even churn probability</div>
-    <div class="v">{"Above 100%" if break_even_unreachable else f"{threshold:.1%}"}</div>
-    <div class="n">offer cost ÷ (success rate × retained value)</div></div>
+    <div class="n">prob × success × retained value − offer cost</div></div>
+  <div class="riq-tile"><div class="l">Break-even vs. frozen threshold</div>
+    <div class="v">{"Above 100%" if break_even_threshold >= 1.0 else f"{break_even_threshold:.1%}"} vs {FROZEN_THRESHOLD:.1%}</div>
+    <div class="n">Theoretical break-even vs. frozen OOF plateau cutoff</div></div>
 </div>
 """
 )
 
 st.caption(
-    "Business-value figures are scenario estimates, not measured RetainIQ outcomes. "
-    "They assume a successful offer prevents the otherwise expected loss of the stated retained value."
+    "Illustrative assumptions only: business-value figures are not measured RetainIQ outcomes and assume "
+    "every contacted churner would otherwise leave and every successful retention preserves the stated value."
 )
 
 # ---------------- TABS ----------------
@@ -565,97 +605,70 @@ tab_why, tab_act, tab_whatif, tab_model = st.tabs(
     ["Why this score", "Recommended actions", "What if tenure changes", "Model health"]
 )
 
-# ---------------- WHY: GLOBAL SHAP IMPORTANCE ----------------
+# ---------------- WHY: LOCAL SHAP EXPLANATION ----------------
 with tab_why:
-    st.markdown("#### Features with the largest average influence")
+    st.markdown("#### Local explanation: top 5 drivers for this customer")
     st.caption(
-        "Global mean absolute SHAP values calculated during model development. "
-        "These explain average model-output influence across the evaluation data, not this individual prediction."
+        "SHAP TreeExplainer contributions aggregated back to the 19 original input features "
+        "in **log-odds** units (positive = increases predicted churn risk; negative = decreases risk). "
+        "SHAP describes model associations, not causality."
     )
-    importance = pd.DataFrame(
-        {
-            "Feature": [
-                "Tenure",
-                "Total charges",
-                "Two-year contract",
-                "Fiber optic internet",
-                "One-year contract",
-                "Electronic check payment",
-                "Online security",
-            ],
-            "Mean |SHAP|": [
-                1.2049,
-                0.5110,
-                0.4342,
-                0.4311,
-                0.2876,
-                0.1643,
-                0.1619,
-            ],
-        }
-    ).sort_values("Mean |SHAP|", ascending=True)
+    local_exp = explain_customer(model, validated_data, top_k=5, explainer=explainer)
+    drivers_df = pd.DataFrame(local_exp["top_drivers"])
+    top1 = drivers_df.iloc[0]
+    top2 = drivers_df.iloc[1]
+    st.info(
+        f"**Summary:** Predicted probability **{local_exp['probability']:.1%}** "
+        f"(base log-odds `{local_exp['base_value']:+.3f}` → customer margin `{local_exp['margin']:+.3f}`). "
+        f"The strongest driver is `{top1['feature']}={top1['value']}` ({top1['contribution']:+.3f} log-odds, {top1['direction']}), "
+        f"followed by `{top2['feature']}={top2['value']}` ({top2['contribution']:+.3f} log-odds, {top2['direction']})."
+    )
 
-    importance_fig = go.Figure(
+    plot_df = drivers_df.iloc[::-1].copy()
+    plot_df["label"] = [f"{r['feature']} = {r['value']}" for _, r in plot_df.iterrows()]
+    bar_colors = [HIGH if c > 0 else LOW for c in plot_df["contribution"]]
+    local_fig = go.Figure(
         go.Bar(
-            x=importance["Mean |SHAP|"],
-            y=importance["Feature"],
+            x=plot_df["contribution"],
+            y=plot_df["label"],
             orientation="h",
-            marker=dict(color=TEAL),
-            text=importance["Mean |SHAP|"].round(3),
+            marker=dict(color=bar_colors),
+            text=[f"{c:+.3f}" for c in plot_df["contribution"]],
             textposition="outside",
             cliponaxis=False,
         )
     )
     style_fig(
-        importance_fig,
-        360,
-        xaxis_title="Mean |SHAP| (model output space)",
+        local_fig,
+        320,
+        xaxis_title="SHAP contribution (log-odds units)",
         showlegend=False,
     )
-    show(importance_fig)
-    st.caption(
-        "SHAP importance is associational: it describes how the model uses features, "
-        "not whether a feature causes churn. The values are fixed results from your notebook."
-    )
+    local_fig.add_vline(x=0, line_color=INK, line_width=1)
+    show(local_fig)
 
 # ---------------- RECOMMENDED ACTIONS ----------------
 with tab_act:
     recommendations = []
     if contract == "Month-to-month":
-        recommendations.append(
-            "Consider an incentive for moving to a longer-term contract."
-        )
+        recommendations.append("Consider an incentive for moving to a longer-term contract.")
     if payment_method == "Electronic check":
-        recommendations.append(
-            "Promote automatic payment options if they suit the customer's preferences."
-        )
+        recommendations.append("Promote automatic payment options if they suit the customer's preferences.")
     if internet_service == "Fiber optic":
-        recommendations.append(
-            "Review fiber pricing and service satisfaction with the customer."
-        )
+        recommendations.append("Review fiber pricing and service satisfaction with the customer.")
     if internet_service != "No" and tech_support == "No":
-        recommendations.append(
-            "Consider a support-focused plan or make technical support options clearer."
-        )
+        recommendations.append("Consider a support-focused plan or make technical support options clearer.")
     if internet_service != "No" and online_security == "No":
-        recommendations.append(
-            "Consider whether an online-security add-on or bundle would meet the customer's needs."
-        )
+        recommendations.append("Consider whether an online-security add-on or bundle would meet the customer's needs.")
     if tenure < 12:
-        recommendations.append(
-            "The customer is relatively new; consider onboarding support and early engagement."
-        )
+        recommendations.append("The customer is relatively new; consider onboarding support and early engagement.")
     if monthly_charges > 80:
-        recommendations.append(
-            "Review the bill and plan fit to identify avoidable cost or service dissatisfaction."
-        )
+        recommendations.append("Review the bill and plan fit to identify avoidable cost or service dissatisfaction.")
     if not recommendations:
-        recommendations.append(
-            "Continue regular engagement and monitor the customer's predicted churn risk."
-        )
+        recommendations.append("Continue regular engagement and monitor the customer's predicted churn risk.")
 
     st.caption(
-        "These are rule-based suggestions derived from profile fields, not recommendations generated by the ML model."
+        "These are rule-based hypotheses derived from profile fields—not causal interventions validated by experiment."
     )
     for recommendation in recommendations:
         st.markdown(
@@ -673,7 +686,7 @@ with tab_whatif:
 
     rows = []
     for hypothetical_tenure in range(1, 73, 3):
-        hypothetical_row = customer_data.copy()
+        hypothetical_row = validated_data.copy()
         hypothetical_row["tenure"] = hypothetical_tenure
         hypothetical_row["TotalCharges"] = hypothetical_tenure * monthly_charges
         probability = float(model.predict_proba(hypothetical_row)[0][1]) * 100
@@ -700,10 +713,10 @@ with tab_whatif:
     )
     if not break_even_unreachable:
         sensitivity_fig.add_hline(
-            y=high_pct,
+            y=active_threshold * 100,
             line_dash="dash",
             line_color=HIGH,
-            annotation_text="Illustrative break-even",
+            annotation_text=f"Active threshold ({active_threshold:.1%})",
             annotation_position="top right",
         )
     sensitivity_fig.add_trace(
@@ -728,87 +741,73 @@ with tab_whatif:
 
 # ---------------- MODEL HEALTH ----------------
 with tab_model:
-    st.markdown("#### Logistic Regression performance")
-    st.caption("Evaluation results from the project's existing test set.")
+    st.markdown(f"#### {MODEL_NAME} performance (CV vs. locked test)")
+    st.caption(
+        f"All metrics below are loaded dynamically from `reports/frozen.json` and `reports/metrics.json` "
+        f"(frozen {metrics_cfg['frozen_date']}, test n={metrics_cfg['test_rows']:,}, "
+        f"majority-class baseline accuracy {metrics_cfg['majority_class_accuracy']:.2%})."
+    )
 
-    # Verified test-set metrics from the notebook
-    ROC_AUC = 0.8362
-    TEST_ACCURACY = 0.8031
-    PRECISION = 0.6474
-    RECALL = 0.5695
-    F1_SCORE = 0.6060
-    CV_ROC_AUC = 0.8459
+    cv_xgb = frozen_cfg["cv_summary"]["tuned_xgboost"]
+    test_at_t = metrics_cfg["at_frozen_threshold"]
+    cis = metrics_cfg["bootstrap_95ci_1000"]
 
-    # First row: main performance metrics
-    metric1, metric2, metric3 = st.columns(3)
+    c1, c2, c3 = st.columns(3)
+    c1.metric(
+        "Test PR-AUC (95% CI)",
+        f"{metrics_cfg['pr_auc']:.4f}",
+        f"CV: {cv_xgb['pr_auc_mean']:.4f} ± {cv_xgb['pr_auc_std']:.4f}",
+    )
+    c2.metric(
+        "Test ROC-AUC (95% CI)",
+        f"{metrics_cfg['roc_auc']:.4f}",
+        f"CV: {cv_xgb['roc_auc_mean']:.4f} ± {cv_xgb['roc_auc_std']:.4f}",
+    )
+    c3.metric(
+        "Test Brier Score",
+        f"{metrics_cfg['brier_score']:.5f}",
+        f"CV: {cv_xgb['brier_mean']:.4f}",
+    )
 
-    metric1.metric("ROC-AUC", f"{ROC_AUC:.2%}")
-    metric2.metric("Test accuracy", f"{TEST_ACCURACY:.2%}")
-    metric3.metric("Cross-validation ROC-AUC", f"{CV_ROC_AUC:.2%}")
+    c4, c5, c6 = st.columns(3)
+    c4.metric(
+        f"Test Recall @ {FROZEN_THRESHOLD:.2f}",
+        f"{test_at_t['recall']:.2%}",
+        f"95% CI [{cis['recall_95ci'][0]:.1%}, {cis['recall_95ci'][1]:.1%}]",
+    )
+    c5.metric(f"Test Precision @ {FROZEN_THRESHOLD:.2f}", f"{test_at_t['precision']:.2%}")
+    c6.metric(
+        f"Test Accuracy @ {FROZEN_THRESHOLD:.2f}",
+        f"{test_at_t['accuracy']:.2%}",
+        f"Majority class: {metrics_cfg['majority_class_accuracy']:.2%}",
+    )
 
-    # Second row: classification metrics
-    metric4, metric5, metric6 = st.columns(3)
-
-    metric4.metric("Precision", f"{PRECISION:.2%}")
-    metric5.metric("Recall", f"{RECALL:.2%}")
-    metric6.metric("F1-score", f"{F1_SCORE:.2%}")
-
-    st.markdown("#### Confusion matrix")
-
-    # Rows = actual class; columns = predicted class
+    st.markdown(f"#### Held-out test confusion matrix (threshold = {FROZEN_THRESHOLD:.2f})")
+    cm = test_at_t["confusion_matrix"]
     confusion_df = pd.DataFrame(
-        [[917, 116], [161, 213]],
+        cm,
         index=["Actual: No Churn", "Actual: Churn"],
         columns=["Predicted: No Churn", "Predicted: Churn"],
     )
+    st.dataframe(confusion_df, width="stretch")
 
-    st.dataframe(confusion_df, use_container_width=True)
-
-    st.markdown("#### Understanding the results")
-
-    st.write(
-        "- **Accuracy (80.31%):** The percentage of all test customers "
-        "classified correctly."
+    st.info(
+        f"**CI summary (1,000 bootstrap resamples):** PR-AUC `[{cis['pr_auc_95ci'][0]:.4f}, {cis['pr_auc_95ci'][1]:.4f}]`, "
+        f"ROC-AUC `[{cis['roc_auc_95ci'][0]:.4f}, {cis['roc_auc_95ci'][1]:.4f}]`, "
+        f"Recall `[{cis['recall_95ci'][0]:.4f}, {cis['recall_95ci'][1]:.4f}]`. "
+        f"Illustrative test expected profit at `{FROZEN_THRESHOLD:.2f}`: "
+        f"**${test_at_t['expected_profit_illustrative']:,.0f}** "
+        f"(${test_at_t['expected_profit_per_customer_illustrative']:.2f}/customer; "
+        "assumes $600 retained value, $50 offer cost, 30% offer success)."
     )
 
-    st.write(
-        "- **Precision (64.74%):** Of the customers predicted to churn, "
-        "64.74% actually churned."
-    )
-
-    st.write(
-        "- **Recall (56.95%):** The model identified 56.95% of the "
-        "customers who actually churned."
-    )
-
-    st.write("- **F1-score (60.60%):** A combined measure of precision and recall.")
-
-    st.write(
-        "- **ROC-AUC (83.62%):** Measures how well the model distinguishes "
-        "between churners and non-churners across classification thresholds."
-    )
-
-    st.warning(
-        "The model misses 161 actual churners in this test set. "
-        "Improving recall could help RetainIQ identify more at-risk customers, "
-        "although it may also increase false-positive predictions."
-    )
-
-    st.caption(
-        "These metrics are reported from the notebook evaluation. "
-        "They are displayed as fixed results and are not recalculated "
-        "when a customer profile changes."
-    )
-
-# ---------------- MODEL INPUT PREVIEW ----------------
-with st.expander("Inputs sent to the model", expanded=False):
-    st.dataframe(customer_data, use_container_width=True, hide_index=True)
-
-# ---------------- FOOTER ----------------
-st.markdown(
-    '<div class="riq-foot">RetainIQ · Telecom customer churn prediction and retention analytics · '
-    "Built with scikit-learn, SHAP and Streamlit"
-    '<div class="riq-disclaimer">Predictions are estimates from a model trained on the historical Telco '
-    "Customer Churn dataset. They are not guarantees that a customer will leave.</div></div>",
-    unsafe_allow_html=True,
-)
+    st.markdown("#### Evaluation & business impact charts")
+    fig_cols = st.columns(3)
+    for col_box, fname, caption in [
+        (fig_cols[0], "profit_vs_share_contacted.png", "Profit curve (illustrative assumptions)"),
+        (fig_cols[1], "calibration_test_reliability.png", "Held-out test calibration curve"),
+        (fig_cols[2], "lift_and_gain.png", "Decile lift & cumulative gain"),
+    ]:
+        fpath = Path(FIGURES_DIR) / fname
+        if fpath.is_file():
+            col_box.image(str(fpath), caption=caption, width="stretch")

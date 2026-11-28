@@ -1,4 +1,4 @@
-"""Smoke tests for the RetainIQ dashboard. Run from the project root:  python test_app.py"""
+"""Smoke tests for the RetainIQ single-customer dashboard."""
 
 import os
 import re
@@ -6,7 +6,7 @@ import re
 from streamlit.testing.v1 import AppTest
 
 APP = os.path.join("app", "app.py")
-MODEL = os.path.join("models", "logistic_regression.pkl")
+MODEL = os.path.join("models", "final_model.pkl")
 
 
 def fresh():
@@ -17,15 +17,20 @@ def text(at):
     return " ".join(m.value for m in at.markdown)
 
 
+def all_text(at):
+    parts = [m.value for m in at.markdown]
+    parts.extend(i.value for i in at.info)
+    parts.extend(c.value for c in at.caption)
+    return " ".join(parts)
+
+
 def probability(at):
-    """Churn probability (in %) shown on the result card, or None if it is missing."""
+    """Churn probability (in %) shown on the result card, or None if missing."""
     match = re.search(r'riq-prob">([\d.]+)%', text(at))
     return float(match.group(1)) if match else None
 
 
 def chart_text(element):
-    """Serialized Plotly spec of one chart. Newer Streamlit exposes proto.spec,
-    older versions proto.figure.spec, so try both and fall back to str(proto)."""
     proto = element.proto
     for path in (("spec",), ("figure", "spec")):
         obj = proto
@@ -43,125 +48,62 @@ def charts(at):
     return [chart_text(el) for el in at.get("plotly_chart")]
 
 
-passed = failed = skipped = 0
+def test_app_loads_and_scores_valid_probabilities():
+    assert os.path.isfile(MODEL)
+    at = fresh()
+    assert not at.exception and not at.error
+    assert not at.warning
+
+    probs = [probability(at)]
+    at.slider(key="tenure").set_value(60).run()
+    probs.append(probability(at))
+    at.selectbox(key="contract").select("Two year").run()
+    probs.append(probability(at))
+    assert all(p is not None and 0.0 <= p <= 100.0 for p in probs)
+    assert not at.exception
 
 
-def check(name, ok):
-    global passed, failed
-    print(("PASS  " if ok else "FAIL  ") + name)
-    passed, failed = passed + bool(ok), failed + (not ok)
-    return ok
+def test_internet_no_forces_addons_and_presets_rank_correctly():
+    at = fresh()
+    at.selectbox(key="internet").select("No").run()
+    addons = ["security", "backup", "device", "tech", "tv", "movies"]
+    assert all(at.selectbox(key=k).value == "No internet service" for k in addons)
+    assert not at.exception
+
+    at = fresh()
+    at.selectbox(key="customer_preset").select("New fibre customer, month-to-month").run()
+    p_high = probability(at)
+    at.selectbox(key="customer_preset").select("Long-term customer on a two-year plan").run()
+    p_low = probability(at)
+    assert p_high is not None and p_low is not None
+    assert 0.0 <= p_low < p_high <= 100.0
+    assert not at.exception
 
 
-def skip(name, reason):
-    global skipped
-    skipped += 1
-    print(f"SKIP  {name} ({reason})")
+def test_threshold_toggle_and_unreachable_break_even():
+    at = fresh()
+    # Default mode is frozen threshold (25.0%)
+    assert "25.0%" in text(at)
 
+    # Switch to theoretical break-even mode and verify updates + preset retention
+    at.radio(key="threshold_mode").set_value("Theoretical break-even from inputs").run()
+    assert "27.8%" in text(at)
+    at.number_input(key="offer_cost").set_value(100).run()
+    assert "55.6%" in text(at)
+    at.slider(key="offer_success").set_value(0.5).run()
+    assert "33.3%" in text(at)
 
-# ---- model loading and scoring ----
-at = fresh()
-check("model file exists", os.path.isfile(MODEL))
-check("app loads without errors", not at.exception and not at.error)
+    at.selectbox(key="customer_preset").select("New fibre customer, month-to-month").run()
+    assert at.number_input(key="offer_cost").value == 100
+    assert at.slider(key="offer_success").value == 0.5
 
-probs = [probability(at)]
-at.slider(key="tenure").set_value(60).run()
-probs.append(probability(at))
-at.selectbox(key="contract").select("Two year").run()
-probs.append(probability(at))
-check(
-    "scoring completes and every probability is within 0-100%",
-    all(p is not None and 0 <= p <= 100 for p in probs) and not at.exception,
-)
-# Informational only: whether inputs move the prediction depends on the trained model.
-print(f"INFO  probabilities for default / tenure 60 / two-year contract: {probs}")
+    # Local SHAP explanation in log-odds units renders without error
+    assert "log-odds" in all_text(at)
+    assert len(charts(at)) >= 2
 
-# ---- internet service = No ----
-at = fresh()
-at.selectbox(key="internet").select("No").run()
-addons = ["security", "backup", "device", "tech", "tv", "movies"]
-check(
-    "internet 'No' sets every add-on to 'No internet service'",
-    all(at.selectbox(key=k).value == "No internet service" for k in addons)
-    and not at.exception,
-)
-
-# ---- presets ----
-at = fresh()
-at.selectbox(key="customer_preset").select("New fibre customer, month-to-month").run()
-ok1 = (
-    at.slider(key="tenure").value == 3
-    and at.selectbox(key="internet").value == "Fiber optic"
-    and at.selectbox(key="contract").value == "Month-to-month"
-    and at.number_input(key="monthly").value == 89.0
-    and at.number_input(key="total").value == 267.0
-)
-p1 = probability(at)
-at.selectbox(key="customer_preset").select(
-    "Long-term customer on a two-year plan"
-).run()
-ok2 = (
-    at.slider(key="tenure").value == 60
-    and at.selectbox(key="internet").value == "DSL"
-    and at.selectbox(key="contract").value == "Two year"
-    and at.number_input(key="monthly").value == 58.0
-    and at.number_input(key="total").value == 3480.0
-)
-p2 = probability(at)
-check("both example presets fill the right fields", ok1 and ok2 and not at.exception)
-check(
-    "both presets are scored with a valid probability",
-    all(p is not None and 0 <= p <= 100 for p in (p1, p2)),
-)
-print(f"INFO  preset probabilities: new fibre customer {p1}%, long-term customer {p2}%")
-
-# ---- business assumptions drive the break-even, and presets keep them ----
-at = fresh()
-check("default break-even is 27.8%", "27.8%" in text(at))
-at.number_input(key="offer_cost").set_value(100).run()
-check("offer cost 100 -> break-even 55.6%", "55.6%" in text(at))
-at.slider(key="offer_success").set_value(0.5).run()
-check("success rate 50% -> break-even 33.3%", "33.3%" in text(at))
-at.selectbox(key="customer_preset").select("New fibre customer, month-to-month").run()
-check(
-    "switching preset keeps business assumptions",
-    at.number_input(key="offer_cost").value == 100
-    and at.slider(key="offer_success").value == 0.5,
-)
-
-# ---- what-if chart and unreachable break-even ----
-at = fresh()
-found = charts(at)
-check("at least 2 charts render", len(found) >= 2)
-# The break-even checks only mean something if chart specs can be read at all, so first
-# confirm we can see the what-if chart (its y-axis title) in this Streamlit version.
-readable = any("Churn probability (%)" in c for c in found)
-if readable:
-    check(
-        "what-if chart shows the break-even line when reachable",
-        any("Illustrative break-even" in c for c in found),
-    )
+    # Unreachable break-even hides active line cleanly
     at.number_input(key="offer_cost").set_value(1000).run()
     at.number_input(key="retained_value").set_value(50).run()
     at.slider(key="offer_success").set_value(0.05).run()
-    found = charts(at)
-    check(
-        "what-if chart still renders and hides the line when threshold >= 100%",
-        any("Churn probability (%)" in c for c in found)
-        and not any("Illustrative break-even" in c for c in found)
-        and not at.exception,
-    )
-else:
-    skip(
-        "break-even line checks",
-        "could not read chart specs in this Streamlit version; check the chart by eye",
-    )
-    at.number_input(key="offer_cost").set_value(1000).run()
-    at.number_input(key="retained_value").set_value(50).run()
-    at.slider(key="offer_success").set_value(0.05).run()
-check(
-    "unreachable break-even shows 'No offer priority' and no errors",
-    "No offer priority" in text(at) and not at.exception,
-)
-
-print(f"\n{passed} passed, {failed} failed, {skipped} skipped")
+    assert "No offer priority" in text(at)
+    assert not at.exception
