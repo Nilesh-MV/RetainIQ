@@ -243,13 +243,51 @@ Among customers flagged at-risk (`predicted_prob >= 0.25`: `2,391` train OOF, `6
 
 ---
 
-## 🔍 Model Explainability
+## 🔍 Explainability and Responsibility
 
-SHAP (SHapley Additive exPlanations) was used to analyze feature influence on the Logistic Regression model.
+All explanations (`src/retainiq/explain.py`, `notebooks/07_explainability.ipynb`) are computed on the frozen XGBoost pipeline (`models/final_model.pkl`) fitted on the training split only.
 
-The analysis helps identify which features have the greatest average contribution magnitude to the model output.
+> **SHAP caveats:** TreeExplainer values are in **log-odds (margin)** units and one-hot columns are summed back to the 19 raw features. SHAP describes how the model uses features—it does **not** establish causality—and correlated predictors (`tenure`, `TotalCharges`, `MonthlyCharges`, `InternetService`) share signal so single-feature rankings should be read cautiously.
 
-The dashboard presents these insights through an interactive visualization.
+### Global Drivers & Cross-Method Agreement (Held-Out Test, Report-Only)
+
+- **Top XGBoost SHAP drivers (mean |SHAP| log-odds):** `Contract` (`0.5840`), `tenure` (`0.4778`), `InternetService` (`0.4134`), `PaymentMethod` (`0.1799`), `MonthlyCharges` (`0.1741`), `TotalCharges` (`0.1726`), `OnlineSecurity` (`0.1252`), `PaperlessBilling` (`0.1076`), `MultipleLines` (`0.1050`), `TechSupport` (`0.0884`).
+- **XGBoost vs. Logistic Regression:** Training-fit tuned Logistic Regression (`LinearExplainer`) achieves **Spearman `rho = 0.8807`** (`p = 6.49e-07`) with XGBoost across all 19 features and shares **8 of the top 10** features (`PaperlessBilling`, `TechSupport` in XGB top-10 only; `StreamingTV`, `StreamingMovies` in LR top-10 only, where LR also assigns higher rank to `TotalCharges`).
+- **Permutation importance sanity check (20 repeats, PR-AUC drop):** **Spearman `rho = 0.8333`** (`p = 9.40e-06`) vs. XGBoost SHAP; top-3 match (`tenure` `0.1198 ± 0.0197`, `Contract` `0.0717 ± 0.0140`, `InternetService` `0.0604 ± 0.0116`), followed by `TotalCharges` (`0.0268 ± 0.0093`) and `PaperlessBilling` (`0.0127 ± 0.0037`).
+
+![Global SHAP Importance](reports/figures/shap_global_importance.png)
+![XGBoost vs Logistic Regression SHAP](reports/figures/shap_xgb_vs_logreg.png)
+![Permutation Importance](reports/figures/permutation_importance_test.png)
+![Tenure and Contract Dependence](reports/figures/shap_tenure_contract_dependence.png)
+
+### Local Customer Explanation Examples
+
+Using `explain_customer()` (additive log-odds = `base_value + sum(SHAP)` -> `sigmoid` probability):
+- **Low risk (test row `3234`, actual=`0`, `P=1.5%`):** `Contract=Two year` (`-1.200 log-odds`) and `InternetService=No` (`-0.655 log-odds`) pull risk down.
+- **Medium risk (test row `2975`, actual=`0`, `P=30.0%`):** `tenure=3` (`+0.645 log-odds`) and `Contract=Month-to-month` (`+0.344 log-odds`) push risk slightly above the `0.25` threshold.
+- **High risk (test row `6190`, actual=`1`, `P=77.2%`):** `tenure=1` (`+0.995 log-odds`) and `Contract=Month-to-month` (`+0.403 log-odds`) dominate.
+
+![Local SHAP Examples](reports/figures/shap_local_examples.png)
+
+### Descriptive Group & Fairness Diagnostics (`reports/fairness_table.csv`)
+
+> **Descriptive only:** These metrics describe model behavior at the frozen threshold (`0.25`)—they do **not** establish that the model is fair or unfair. Base churn rates differ across groups, small group sizes (especially `SeniorCitizen=1`, `n=232` on test) limit precision, and `SeniorCitizen` is partly an age proxy whose business use may carry legal and ethical constraints requiring review.
+
+| Split | Attribute | Group | n | Actual Churn | Flagged (`>=0.25`) | Recall [95% CI] | FPR [95% CI] | Precision | Mean Pred Prob |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Train OOF | `gender` | Female | 2,802 | 26.8% | 42.8% | 82.7% [80.0%, 85.5%] | 28.2% [26.4%, 30.1%] | 51.9% | 26.8% |
+| Train OOF | `gender` | Male | 2,823 | 26.3% | 42.2% | 82.1% [79.3%, 84.6%] | 28.0% [26.0%, 29.9%] | 51.2% | 26.4% |
+| Train OOF | `SeniorCitizen` | 0 | 4,715 | 23.7% | 37.7% | 79.5% [77.1%, 81.8%] | 24.7% [23.2%, 26.1%] | 49.9% | 23.9% |
+| Train OOF | `SeniorCitizen` | 1 | 910 | 41.8% | 67.7% | 91.1% [88.0%, 93.7%] | 50.9% [46.4%, 55.3%] | 56.2% | 40.9% |
+| Locked Test | `gender` | Female | 681 | 27.5% | 44.5% | 79.7% [73.9%, 85.4%] | 31.2% [27.0%, 35.5%] | 49.2% | 28.1% |
+| Locked Test | `gender` | Male | 726 | 25.8% | 45.2% | 85.0% [79.8%, 89.9%] | 31.4% [27.3%, 35.4%] | 48.5% | 26.5% |
+| Locked Test | `SeniorCitizen` | 0 | 1,175 | 23.7% | 39.6% | 78.8% [73.7%, 83.6%] | 27.4% [24.7%, 30.1%] | 47.1% | 24.5% |
+| Locked Test | `SeniorCitizen` | 1 | 232 | 41.4% | 71.6% | 92.7% [86.9%, 97.0%] | 56.6% [48.2%, 65.2%] | 53.6% | 41.4% |
+
+- **Between-group differences (Test, 1,000-bootstrap 95% CI):** Male vs Female `ΔRecall = +5.35 pp [-2.23, +13.05]`, `ΔFPR = +0.18 pp [-5.74, +5.69]` (both CIs cross zero). Senior vs Non-senior `ΔRecall = +13.93 pp [+5.97, +20.24]`, `ΔFPR = +29.19 pp [+20.42, +37.69]`, reflecting higher baseline churn among seniors (`41.4%` vs `23.7%`) under a single fixed probability threshold even though within-group mean predicted probabilities closely match actual rates (`41.4%` vs `41.4%`).
+- **Attribute-drop CV sensitivity (report-only, `reports/fairness_attribute_sensitivity.csv`):** Dropping `gender` changed 5×3 CV PR-AUC by `-0.0001` (`0.6709 ± 0.0128`); dropping `SeniorCitizen` changed it by `+0.0005` (`0.6715 ± 0.0121`) vs `0.6710 ± 0.0128`. Correlated billing/service features retain the signal even when the attribute is omitted.
+
+![Fairness Group Metrics](reports/figures/fairness_group_metrics.png)
 
 ---
 
@@ -290,6 +328,7 @@ RetainIQ/
 │       ├── __init__.py
 │       ├── config.py
 │       ├── data.py
+│       ├── explain.py
 │       ├── features.py
 │       └── modeling.py
 │
@@ -298,6 +337,7 @@ RetainIQ/
 │
 ├── tests/
 │   ├── test_data.py
+│   ├── test_explain.py
 │   ├── test_features.py
 │   └── test_modeling.py
 │
@@ -307,12 +347,15 @@ RetainIQ/
 │   ├── 03_feature_engineering.ipynb
 │   ├── 04_shap.ipynb
 │   ├── 05_modelling.ipynb
-│   └── 06_business_impact.ipynb
+│   ├── 06_business_impact.ipynb
+│   └── 07_explainability.ipynb
 │
 ├── reports/
 │   ├── business_impact.json
 │   ├── decile_table.csv
 │   ├── experiments.csv
+│   ├── fairness_attribute_sensitivity.csv
+│   ├── fairness_table.csv
 │   ├── frozen.json
 │   ├── metrics.json
 │   ├── oof_predictions.csv
@@ -324,10 +367,16 @@ RetainIQ/
 │       ├── calibration_test_reliability.png
 │       ├── churn_by_contract.png
 │       ├── churn_distribution.png
+│       ├── fairness_group_metrics.png
 │       ├── lift_and_gain.png
+│       ├── permutation_importance_test.png
 │       ├── profit_curve_oof.png
 │       ├── profit_vs_share_contacted.png
-│       └── sensitivity_heatmap.png
+│       ├── sensitivity_heatmap.png
+│       ├── shap_global_importance.png
+│       ├── shap_local_examples.png
+│       ├── shap_tenure_contract_dependence.png
+│       └── shap_xgb_vs_logreg.png
 │
 ├── screenshots/
 │   ├── dashboard_customer_profile.png
