@@ -511,7 +511,9 @@ render_html(
     <div class="riq-brand riq-display">RetainIQ</div>
     <div class="riq-sub">Score a telecom customer, inspect local SHAP drivers, and compare targeting thresholds.</div>
   </div>
-  <div class="riq-chip"><b>{MODEL_NAME}</b> &nbsp;|&nbsp; Test PR-AUC {TEST_PR_AUC:.3f} &nbsp;|&nbsp; ROC-AUC {TEST_ROC_AUC:.3f}</div>
+  <div class="riq-chip">
+    <b>{MODEL_NAME}</b> &nbsp;|&nbsp; Test PR-AUC {TEST_PR_AUC:.3f} &nbsp;|&nbsp; ROC-AUC {TEST_ROC_AUC:.3f}
+  </div>
 </div>
 """
 )
@@ -589,7 +591,9 @@ render_html(
     <div class="v" style="color:{gain_color}">{"+" if expected_gain >= 0 else "-"}&#36;{abs(expected_gain):,.2f}</div>
     <div class="n">prob × success × retained value − offer cost</div></div>
   <div class="riq-tile"><div class="l">Break-even vs. frozen threshold</div>
-    <div class="v">{"Above 100%" if break_even_threshold >= 1.0 else f"{break_even_threshold:.1%}"} vs {FROZEN_THRESHOLD:.1%}</div>
+    <div class="v">
+      {"Above 100%" if break_even_threshold >= 1.0 else f"{break_even_threshold:.1%}"} vs {FROZEN_THRESHOLD:.1%}
+    </div>
     <div class="n">Theoretical break-even vs. frozen OOF plateau cutoff</div></div>
 </div>
 """
@@ -620,7 +624,8 @@ with tab_why:
     st.info(
         f"**Summary:** Predicted probability **{local_exp['probability']:.1%}** "
         f"(base log-odds `{local_exp['base_value']:+.3f}` → customer margin `{local_exp['margin']:+.3f}`). "
-        f"The strongest driver is `{top1['feature']}={top1['value']}` ({top1['contribution']:+.3f} log-odds, {top1['direction']}), "
+        f"The strongest driver is `{top1['feature']}={top1['value']}` "
+        f"({top1['contribution']:+.3f} log-odds, {top1['direction']}), "
         f"followed by `{top2['feature']}={top2['value']}` ({top2['contribution']:+.3f} log-odds, {top2['direction']})."
     )
 
@@ -792,7 +797,8 @@ with tab_model:
     st.dataframe(confusion_df, width="stretch")
 
     st.info(
-        f"**CI summary (1,000 bootstrap resamples):** PR-AUC `[{cis['pr_auc_95ci'][0]:.4f}, {cis['pr_auc_95ci'][1]:.4f}]`, "
+        f"**CI summary (1,000 bootstrap resamples):** "
+        f"PR-AUC `[{cis['pr_auc_95ci'][0]:.4f}, {cis['pr_auc_95ci'][1]:.4f}]`, "
         f"ROC-AUC `[{cis['roc_auc_95ci'][0]:.4f}, {cis['roc_auc_95ci'][1]:.4f}]`, "
         f"Recall `[{cis['recall_95ci'][0]:.4f}, {cis['recall_95ci'][1]:.4f}]`. "
         f"Illustrative test expected profit at `{FROZEN_THRESHOLD:.2f}`: "

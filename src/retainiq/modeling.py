@@ -285,5 +285,7 @@ def check_model_metadata(
     if fp.is_file() and meta.get("frozen_json_sha256"):
         cur_hash = hashlib.sha256(fp.read_bytes()).hexdigest()
         if cur_hash != meta["frozen_json_sha256"]:
-            warnings.append("`reports/frozen.json` hash differs from the config used to build `models/final_model.pkl`.")
+            warnings.append(
+                "`reports/frozen.json` hash differs from the config used to build `models/final_model.pkl`."
+            )
     return warnings

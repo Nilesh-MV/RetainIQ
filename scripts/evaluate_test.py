@@ -1,6 +1,5 @@
 """Final one-time test-set evaluation from frozen modelling choices."""
 import json
-from pathlib import Path
 
 import joblib
 import matplotlib

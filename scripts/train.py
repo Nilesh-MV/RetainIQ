@@ -124,7 +124,10 @@ def train_frozen_model(check: bool = False) -> None:
         for k, obs_val in observed.items():
             diff = abs(obs_val - targets[k])
             if diff > METRIC_TOLERANCE:
-                failures.append(f"{k}: observed={obs_val:.6f} vs expected={targets[k]:.6f} (diff={diff:.6f} > tol={METRIC_TOLERANCE})")
+                failures.append(
+                    f"{k}: observed={obs_val:.6f} vs expected={targets[k]:.6f} "
+                    f"(diff={diff:.6f} > tol={METRIC_TOLERANCE})"
+                )
 
         obs_cm = confusion_matrix(y_arr, y_pred).tolist()
         exp_cm = expected["at_frozen_threshold"]["confusion_matrix"]

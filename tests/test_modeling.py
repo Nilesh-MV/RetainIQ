@@ -3,7 +3,6 @@ import json
 
 import joblib
 import numpy as np
-import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
 from retainiq.config import MODEL_DIR, PROJECT_ROOT, RANDOM_SEED

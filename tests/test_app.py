@@ -1,12 +1,13 @@
 """Smoke tests for the RetainIQ single-customer dashboard."""
 
-import os
 import re
 
 from streamlit.testing.v1 import AppTest
 
-APP = os.path.join("app", "app.py")
-MODEL = os.path.join("models", "final_model.pkl")
+from retainiq.config import FINAL_MODEL_PATH, PROJECT_ROOT
+
+APP = str(PROJECT_ROOT / "app" / "app.py")
+MODEL = str(FINAL_MODEL_PATH)
 
 
 def fresh():
@@ -49,7 +50,7 @@ def charts(at):
 
 
 def test_app_loads_and_scores_valid_probabilities():
-    assert os.path.isfile(MODEL)
+    assert FINAL_MODEL_PATH.is_file()
     at = fresh()
     assert not at.exception and not at.error
     assert not at.warning

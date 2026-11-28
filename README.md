@@ -1,4 +1,7 @@
 # RetainIQ — Telecom Customer Churn Prediction & Retention Analytics
+
+[![CI](https://github.com/Nilesh-MV/RetainIQ/actions/workflows/ci.yml/badge.svg)](https://github.com/Nilesh-MV/RetainIQ/actions/workflows/ci.yml)
+
 ## 🚀 Live Demo
 
 🔗 **[Launch RetainIQ](https://retainiq-churn.streamlit.app)**
