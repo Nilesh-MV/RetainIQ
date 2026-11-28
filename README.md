@@ -161,7 +161,9 @@ Models were evaluated using:
 
 ### Model Progression (Locked-Test Rigorous Pipeline)
 
-All model selection, feature experiments, calibration checks, and threshold choices were frozen on 5×3 Repeated Stratified CV (`5,625` training rows) in `reports/frozen.json` **before** running a single held-out evaluation on the `1,407`-row test split via `scripts/evaluate_test.py`.
+> **No test-set peeking:** `reports/frozen.json` was committed in `d018447` (*Freeze modelling choices before test evaluation*) **before** `reports/metrics.json` existed (`4f180f3`, *Step 1D: evaluate frozen model on test split once and update README*).
+
+All model selection, feature experiments, calibration checks, and threshold choices were frozen on 5×3 Repeated Stratified CV (`5,625` training rows) in `reports/frozen.json` **before** running a single held-out evaluation on the `1,407`-row test split via `scripts/evaluate_test.py`. Note that all CV standard deviations reported below come from overlapping 5×3 repeated CV folds and serve as a rough caution rather than a formal significance test.
 
 | Stage / Model | Eval Split | Threshold | PR-AUC | ROC-AUC | Recall | Precision | F1 | Brier | Accuracy (Majority: 73.42%) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -173,7 +175,8 @@ All model selection, feature experiments, calibration checks, and threshold choi
 | Final XGBoost (uncalibrated log-loss; OOF diagnostics) | 5-fold Train OOF | 0.25 | 0.6661 | 0.8502 | 0.8241 | 0.5153 | — | 0.13326 | — |
 | **Final XGBoost (held-out test, 1,000-bootstrap 95% CI)** | **Locked Test (n=1,407)** | **0.25** | **0.6580 [0.6097, 0.7070]** | **0.8417 [0.8201, 0.8621]** | **0.8235 [0.7870, 0.8620]** | **0.4881** | **0.6129** | **0.13731** | **0.7235** |
 
-At the frozen operating threshold (`0.25`, chosen on the flat OOF profit plateau `0.22–0.27` near the illustrative break-even `0.278`), the model targets `44.85%` of test customers (`631 / 1,407`), catches `308 / 374` churners (`82.35%` recall vs `53.21%` at `0.50`), and yields `$23,890.00` (`$16.98` per customer) under illustrative retention assumptions.
+- **Model family comparison:** The CV PR-AUC differences across tuned Logistic Regression (`0.6628 ± 0.0163`), tuned Random Forest (`0.6667 ± 0.0158`), and tuned XGBoost (`0.6710 ± 0.0128`) are smaller than the CV standard deviation (`~0.013–0.016`), so the three model families are not statistically distinguishable. XGBoost was frozen as CV-best by a small margin and was not changed after the test evaluation.
+- **Operating point & accuracy trade-off:** At the frozen threshold (`0.25`, chosen on the flat OOF profit plateau `0.22–0.27` near the illustrative break-even `0.278`), the model targets `44.85%` of test customers (`631 / 1,407`), catches `308 / 374` churners (`82.35%` recall vs `53.21%` at `0.50`), and yields `$23,890.00` (`$16.98` per customer) under illustrative retention assumptions. Accuracy at `0.25` (`0.7235`) is below majority-class accuracy (`0.7342`) by design, because the threshold targets expected profit and recall rather than raw accuracy—so accuracy is not the headline metric.
 
 ### What Helped / What Did Not (`reports/experiments.csv`)
 
