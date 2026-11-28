@@ -159,7 +159,9 @@ Models were evaluated using:
 - ROC-AUC
 - Stratified 5-fold Cross-Validation
 
-### Model Comparison
+### Model Comparison (pre-upgrade, test-set based)
+
+> Note: The table below reflects the pre-upgrade models compared directly on the test set without calibration, threshold optimization, or locked test-set discipline.
 
 | Model | Accuracy | Precision | Recall | F1-Score | ROC-AUC | CV ROC-AUC |
 |---|---:|---:|---:|---:|---:|---:|
