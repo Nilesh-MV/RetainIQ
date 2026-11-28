@@ -198,6 +198,51 @@ Logistic Regression was used as the primary model for the Streamlit dashboard an
 
 ---
 
+## 💼 Business Impact (Illustrative Economics)
+
+> **Illustrative assumptions:** All financial figures below use `retained_value = $600`, `offer_cost = $50`, and `offer_success = 30%` from `src/retainiq/config.py`. They assume every contacted churner would otherwise leave and every successful offer retains the exact stated value (`$600`), while contacting a non-churner costs `$50`. Design decisions used training OOF predictions (`n=5,625`); locked test numbers (`n=1,407`) are report-only (`notebooks/06_business_impact.ipynb`).
+
+### Profit Curve vs. Baselines (`reports/business_impact.json`)
+
+| Strategy | Train OOF (n=5,625) | Locked Test (n=1,407, Report-Only) |
+|---|---:|---:|
+| Contact no one | $0 | $0 |
+| Contact everyone | -$12,150 | -$3,030 |
+| **Model at frozen threshold (`0.25`)** | **$102,210 (42.5% contacted)** | **$23,890 (44.8% contacted)** |
+| Oracle (true churners only) | $194,350 | $48,620 |
+| **Model % of Oracle profit** | **52.59%** | **49.14%** |
+
+![Profit vs Share Contacted](reports/figures/profit_vs_share_contacted.png)
+
+### Risk Ranking: Lift & Cumulative Gain (`reports/decile_table.csv`)
+
+- **OOF design view:** The top 20% of customers by predicted risk contain **50.8%** of all churners (top-decile lift `2.90x`, top-20% cumulative lift `2.54x`).
+- **Locked test (report-only):** The top 20% of customers by predicted risk contain **48.9%** of all churners (top-decile lift `2.75x`, top-20% cumulative lift `2.44x`).
+
+![Lift and Gain](reports/figures/lift_and_gain.png)
+
+### Sensitivity Analysis (`reports/sensitivity_grid.csv`)
+
+Across 210 combinations of `offer_cost` (`$25–$100`), `offer_success` (`10%–50%`), and `retained_value` (`$400–$900`) evaluated at the **unchanged frozen threshold `0.25`**, targeting beats both naive baselines in **127 of 210** scenarios (break-even range `0.089` to `0.480`). The strategy stops being worthwhile and performs **worse than contacting no one** (`<= $0` profit, 78 scenarios) when offer costs are high relative to retention value and success—for example at `$600` value when a `$50` offer converts `<= 15%` or a `$100` offer converts `<= 30%`. It underperforms **contacting everyone** in only 5 extreme low-cost/high-success cases (`$25` offer with `40%–50%` success on `$600–$900` value), where blanket outreach is already profitable and a `0.25` cutoff skips lower-risk churners.
+
+![Sensitivity Heatmap](reports/figures/sensitivity_heatmap.png)
+
+### At-Risk Customer Segmentation (`reports/segments.csv`)
+
+Among customers flagged at-risk (`predicted_prob >= 0.25`: `2,391` train OOF, `631` test), a shallow decision tree (`max_depth=3, min_samples_leaf=350`) was selected over KMeans (`k=3..5`, weak silhouette `0.201–0.224`) because the tree achieves **1.0000 20-seed ARI** and yields transparent, non-overlapping business rules. Suggested retention actions below are **unvalidated hypotheses**, not proven causal effects.
+
+| Segment | Train Size (Churn %) | Test Size (Churn %, Report-Only) | Avg Tenure / Monthly (Train) | Dominant Contract / Internet | Suggested Action (Unvalidated Hypothesis) |
+|---|---:|---:|---:|---|---|
+| Early High-Bill Fiber (`<9 mo`) | 565 (74.5%) | 164 (67.7%) | 3.3 mo / $81.36 | Month-to-month / Fiber optic | Priority 90-day onboarding check, service-quality follow-up, and security/support bundle or intro credit |
+| Mid-Early Fiber (`9–21 mo`) | 420 (55.2%) | 99 (53.5%) | 14.2 mo / $87.07 | Month-to-month / Fiber optic | Offer 1-year contract upgrade incentive paired with automatic payment discount |
+| Early Non-Fiber / DSL (`<=21 mo`) | 635 (44.1%) | 170 (40.6%) | 4.0 mo / $41.79 | Month-to-month / DSL | Low-cost digital onboarding guidance and basic annual-plan loyalty nudge |
+| Mid-Tenure Moderate Spend (`>21 mo`) | 350 (42.9%) | 94 (46.8%) | 29.9 mo / $83.30 | Month-to-month / Fiber optic | Present 1-year loyalty rate lock before competitive renewal |
+| Tenured High-Spend MTM (`>21 mo`) | 421 (35.4%) | 104 (29.8%) | 49.6 mo / $98.36 | Month-to-month / Fiber optic | Concierge bill review and VIP multi-year contract step-down offer |
+
+![At-Risk Segments](reports/figures/at_risk_segments.png)
+
+---
+
 ## 🔍 Model Explainability
 
 SHAP (SHapley Additive exPlanations) was used to analyze feature influence on the Logistic Regression model.
@@ -261,19 +306,28 @@ RetainIQ/
 │   ├── 02_eda.ipynb
 │   ├── 03_feature_engineering.ipynb
 │   ├── 04_shap.ipynb
-│   └── 05_modelling.ipynb
+│   ├── 05_modelling.ipynb
+│   └── 06_business_impact.ipynb
 │
 ├── reports/
+│   ├── business_impact.json
+│   ├── decile_table.csv
 │   ├── experiments.csv
 │   ├── frozen.json
 │   ├── metrics.json
 │   ├── oof_predictions.csv
+│   ├── segments.csv
+│   ├── sensitivity_grid.csv
 │   └── figures/
+│       ├── at_risk_segments.png
 │       ├── calibration_oof_comparison.png
 │       ├── calibration_test_reliability.png
 │       ├── churn_by_contract.png
 │       ├── churn_distribution.png
-│       └── profit_curve_oof.png
+│       ├── lift_and_gain.png
+│       ├── profit_curve_oof.png
+│       ├── profit_vs_share_contacted.png
+│       └── sensitivity_heatmap.png
 │
 ├── screenshots/
 │   ├── dashboard_customer_profile.png
