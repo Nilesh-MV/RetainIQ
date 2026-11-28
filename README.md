@@ -229,15 +229,15 @@ Across 210 combinations of `offer_cost` (`$25–$100`), `offer_success` (`10%–
 
 ### At-Risk Customer Segmentation (`reports/segments.csv`)
 
-Among customers flagged at-risk (`predicted_prob >= 0.25`: `2,391` train OOF, `631` test), a shallow decision tree (`max_depth=3, min_samples_leaf=350`) was selected over KMeans (`k=3..5`, weak silhouette `0.201–0.224`) because the tree achieves **1.0000 20-seed ARI** and yields transparent, non-overlapping business rules. Suggested retention actions below are **unvalidated hypotheses**, not proven causal effects.
+Among customers flagged at-risk (`predicted_prob >= 0.25`: `2,391` train OOF, `631` test), a shallow decision tree (`max_depth=3, min_samples_leaf=350`) was chosen for interpretability and explicit business rules despite **moderate 200-bootstrap stability** (mean ARI `0.6984 ± 0.1329`, 5th–95th percentile `[0.4608, 0.8935]`; root split on `tenure` in `86.0%` of resamples, individual rule signatures appearing in `12.5%–57.5%`). By comparison, KMeans (`k=5`, silhouette `0.2243`) achieved higher bootstrap assignment stability (mean ARI `0.9656`) but weak geometric separation on mixed binary/numeric features and no transparent rules. Note that test segments have only `94` to `170` customers, so differences under about 5 percentage points should not be interpreted. Suggested retention actions below are **unvalidated hypotheses**, not proven causal effects.
 
-| Segment | Train Size (Churn %) | Test Size (Churn %, Report-Only) | Avg Tenure / Monthly (Train) | Dominant Contract / Internet | Suggested Action (Unvalidated Hypothesis) |
-|---|---:|---:|---:|---|---|
-| Early High-Bill Fiber (`<9 mo`) | 565 (74.5%) | 164 (67.7%) | 3.3 mo / $81.36 | Month-to-month / Fiber optic | Priority 90-day onboarding check, service-quality follow-up, and security/support bundle or intro credit |
-| Mid-Early Fiber (`9–21 mo`) | 420 (55.2%) | 99 (53.5%) | 14.2 mo / $87.07 | Month-to-month / Fiber optic | Offer 1-year contract upgrade incentive paired with automatic payment discount |
-| Early Non-Fiber / DSL (`<=21 mo`) | 635 (44.1%) | 170 (40.6%) | 4.0 mo / $41.79 | Month-to-month / DSL | Low-cost digital onboarding guidance and basic annual-plan loyalty nudge |
-| Mid-Tenure Moderate Spend (`>21 mo`) | 350 (42.9%) | 94 (46.8%) | 29.9 mo / $83.30 | Month-to-month / Fiber optic | Present 1-year loyalty rate lock before competitive renewal |
-| Tenured High-Spend MTM (`>21 mo`) | 421 (35.4%) | 104 (29.8%) | 49.6 mo / $98.36 | Month-to-month / Fiber optic | Concierge bill review and VIP multi-year contract step-down offer |
+| Segment | Train Size (Churn %, Profit/Cust) | Test Size (Churn %, Profit/Cust) | Below Break-Even (`27.8%`) | Dominant Contract / Internet | Suggested Action (Unvalidated Hypothesis) |
+|---|---:|---:|:---:|---|---|
+| Early High-Bill Fiber (`<9 mo`) | 565 (74.5%, $84.12) | 164 (67.7%, $71.83) | No | Month-to-month / Fiber optic | Priority 90-day onboarding check, service-quality follow-up, and security/support bundle or intro credit |
+| Mid-Early Fiber (`9–21 mo`) | 420 (55.2%, $49.43) | 99 (53.5%, $46.36) | No | Month-to-month / Fiber optic | Offer 1-year contract upgrade incentive paired with automatic payment discount |
+| Early Non-Fiber / DSL (`<=21 mo`) | 635 (44.1%, $29.37) | 170 (40.6%, $23.06) | No | Month-to-month / DSL | Low-cost digital onboarding guidance and basic annual-plan loyalty nudge |
+| Mid-Tenure Moderate Spend (`>21 mo`) | 350 (42.9%, $27.14) | 94 (46.8%, $34.26) | No | Month-to-month / Fiber optic | Present 1-year loyalty rate lock before competitive renewal |
+| Tenured High-Spend MTM (`>21 mo`) | 421 (35.4%, $13.71) | 104 (29.8%, $3.65) | No | Month-to-month / Fiber optic | Concierge bill review and VIP multi-year contract step-down offer |
 
 ![At-Risk Segments](reports/figures/at_risk_segments.png)
 
