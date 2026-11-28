@@ -1,0 +1,32 @@
+{
+  "assumptions_illustrative": {
+    "retained_value": 600,
+    "offer_cost": 50,
+    "offer_success": 0.3
+  },
+  "frozen_threshold": 0.25,
+  "oof_design_view": {
+    "threshold": 0.25,
+    "n_targeted": 2391,
+    "share_contacted": 0.4251,
+    "tp": 1232,
+    "fp": 1159,
+    "model_profit_at_frozen_threshold": 102210.0,
+    "contact_all_profit": -12150.0,
+    "contact_none_profit": 0.0,
+    "oracle_profit": 194350.0,
+    "pct_of_oracle_profit": 52.59
+  },
+  "test": {
+    "threshold": 0.25,
+    "n_targeted": 631,
+    "share_contacted": 0.4485,
+    "tp": 308,
+    "fp": 323,
+    "model_profit_at_frozen_threshold": 23890.0,
+    "contact_all_profit": -3030.0,
+    "contact_none_profit": 0.0,
+    "oracle_profit": 48620.0,
+    "pct_of_oracle_profit": 49.14
+  }
+}

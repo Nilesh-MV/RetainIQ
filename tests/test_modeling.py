@@ -4,9 +4,14 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
-from retainiq.config import MODEL_DIR, RANDOM_SEED
+from retainiq.config import MODEL_DIR, PROJECT_ROOT, RANDOM_SEED
 from retainiq.data import split_data
-from retainiq.modeling import build_pipeline, compute_expected_profit
+from retainiq.modeling import (
+    build_pipeline,
+    compute_decile_table,
+    compute_expected_profit,
+    compute_ranked_profit_curve,
+)
 
 
 def test_pipeline_accepts_raw_19_columns_including_zero_tenure():
@@ -47,3 +52,40 @@ def test_compute_expected_profit_matches_formula():
     assert row["fp"] == 1
     assert row["total_profit"] == 80.0
     assert row["profit_per_customer"] == 20.0
+
+
+def test_compute_ranked_profit_curve_tiny_example():
+    # 4 customers: probs [0.9, 0.6, 0.4, 0.1], labels [1, 0, 1, 0]
+    y_true = np.array([1, 0, 1, 0])
+    y_prob = np.array([0.9, 0.6, 0.4, 0.1])
+    assumptions = {"retained_value": 600, "offer_cost": 50, "offer_success": 0.30}
+    curve, summary = compute_ranked_profit_curve(y_true, y_prob, assumptions)
+    # Contact 0 -> 0; top 1 (TP) -> +130; top 2 (1 TP, 1 FP) -> +80;
+    # top 3 (2 TP, 1 FP) -> +210; all 4 (2 TP, 2 FP) -> +160
+    assert curve["total_profit"].tolist() == [0.0, 130.0, 80.0, 210.0, 160.0]
+    assert summary["contact_none_profit"] == 0.0
+    assert summary["contact_all_profit"] == 160.0
+    assert summary["oracle_profit"] == 260.0
+
+
+def test_decile_table_and_business_impact_match_metrics():
+    import json
+
+    y_true = np.array([1, 1, 0, 0, 1, 0, 0, 0, 0, 0])
+    y_prob = np.linspace(0.95, 0.05, 10)
+    dec = compute_decile_table(y_true, y_prob)
+    assert len(dec) == 10
+    assert dec["customers"].sum() == 10
+    assert dec["churners"].sum() == 3
+    assert dec["cum_share_churners"].iloc[-1] == 1.0
+
+    impact_path = PROJECT_ROOT / "reports" / "business_impact.json"
+    metrics_path = PROJECT_ROOT / "reports" / "metrics.json"
+    if impact_path.is_file() and metrics_path.is_file():
+        impact = json.loads(impact_path.read_text())
+        metrics = json.loads(metrics_path.read_text())
+        tn, fp = metrics["at_frozen_threshold"]["confusion_matrix"][0]
+        fn, tp = metrics["at_frozen_threshold"]["confusion_matrix"][1]
+        expected = tp * 130 - fp * 50
+        assert expected == 23890
+        assert impact["test"]["model_profit_at_frozen_threshold"] == expected
