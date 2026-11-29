@@ -5,6 +5,7 @@ import re
 from streamlit.testing.v1 import AppTest
 
 from retainiq.config import FINAL_MODEL_PATH, PROJECT_ROOT
+from retainiq.modeling import check_model_metadata
 
 APP = str(PROJECT_ROOT / "app" / "app.py")
 MODEL = str(FINAL_MODEL_PATH)
@@ -53,7 +54,11 @@ def test_app_loads_and_scores_valid_probabilities():
     assert FINAL_MODEL_PATH.is_file()
     at = fresh()
     assert not at.exception and not at.error
-    assert not at.warning
+    if check_model_metadata():
+        assert len(at.warning) == 1
+        assert "metadata mismatch" in at.warning[0].value
+    else:
+        assert not at.warning
 
     probs = [probability(at)]
     at.slider(key="tenure").set_value(60).run()
