@@ -1,5 +1,5 @@
 {
-  "training_date": "2026-11-28",
+  "training_date": "2026-11-29",
   "frozen_json_sha256": "b74157d709eb232a2512ebe97eebe3911aaa5c88be995d7a2f66e9a7f041f3de",
   "versions": {
     "python": "3.13.7",

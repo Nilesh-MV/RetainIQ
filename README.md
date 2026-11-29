@@ -99,6 +99,15 @@ From `reports/experiments.csv` and OOF diagnostics on the `5,625`-row training s
 
 ---
 
+## Streamlit App Preview
+
+| Single-Customer Risk & Local SHAP | Customer Portfolio Batch Scoring |
+|---|---|
+| ![Prediction Result](screenshots/dashboard_prediction_result.png) | ![Customer Portfolio](screenshots/dashboard_customer_portfolio.png) |
+| ![What-If Tenure](screenshots/dashboard_what_if_analysis.png) | ![Model Health](screenshots/dashboard_model_performance.png) |
+
+---
+
 ## Explainability & Fairness Summary
 
 - **Global drivers (`src/retainiq/explain.py`, `notebooks/07_explainability.ipynb`):** Aggregated TreeExplainer SHAP values (log-odds units, held-out test) rank `Contract` (`0.5840`), `tenure` (`0.4778`), and `InternetService` (`0.4134`) as the top three model drivers. Rankings correlate strongly with a training-fit Logistic Regression (`Spearman rho = 0.8807`, `8/10` top-10 overlap) and test permutation PR-AUC drop (`Spearman rho = 0.8333`).
@@ -193,6 +202,7 @@ RetainIQ/
 │   ├── app.py
 │   └── pages/1_Customer_Portfolio.py
 ├── data/
+│   ├── README.md
 │   └── WA_Fn-UseC_-Telco-Customer-Churn.csv
 ├── docs/
 ├── models/
@@ -223,6 +233,7 @@ RetainIQ/
 │   ├── sensitivity_grid.csv
 │   ├── tier_cutoffs.json
 │   └── figures/
+├── screenshots/
 ├── scripts/
 │   ├── evaluate_test.py
 │   └── train.py
@@ -235,5 +246,6 @@ RetainIQ/
 │   ├── schema.py
 │   └── scoring.py
 ├── tests/
+├── LICENSE
 └── .github/workflows/ci.yml
 ```
