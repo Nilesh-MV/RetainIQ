@@ -1,0 +1,66 @@
+"""Verify that headline numbers in README.md match generated report artifacts."""
+import json
+import re
+
+import pandas as pd
+
+from retainiq.config import PROJECT_ROOT
+
+
+def _readme_text() -> str:
+    return (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_readme_metrics_match_reports():
+    readme = _readme_text()
+    metrics = json.loads((PROJECT_ROOT / "reports" / "metrics.json").read_text())
+    cis = metrics["bootstrap_95ci_1000"]
+    at_t = metrics["at_frozen_threshold"]
+
+    # PR-AUC & 95% CI
+    assert f"{metrics['pr_auc']:.4f}" in readme
+    assert f"[{cis['pr_auc_95ci'][0]:.4f}, {cis['pr_auc_95ci'][1]:.4f}]" in readme
+
+    # ROC-AUC & 95% CI
+    assert f"{metrics['roc_auc']:.4f}" in readme
+    assert f"[{cis['roc_auc_95ci'][0]:.4f}, {cis['roc_auc_95ci'][1]:.4f}]" in readme
+
+    # Recall & 95% CI, Precision, Frozen threshold
+    assert f"{at_t['recall']:.4f}" in readme or f"{at_t['recall']:.2%}" in readme
+    assert f"[{cis['recall_95ci'][0]:.4f}, {cis['recall_95ci'][1]:.4f}]" in readme
+    assert f"{at_t['precision']:.4f}" in readme or f"{at_t['precision']:.2%}" in readme
+    assert f"{metrics['threshold']:.2f}" in readme
+
+
+def test_readme_business_impact_and_deciles_match_reports():
+    readme = _readme_text()
+    impact = json.loads((PROJECT_ROOT / "reports" / "business_impact.json").read_text())["test"]
+
+    assert f"${impact['model_profit_at_frozen_threshold']:,.0f}" in readme
+    contact_all = impact["contact_all_profit"]
+    contact_all_str = f"-${abs(contact_all):,.0f}" if contact_all < 0 else f"${contact_all:,.0f}"
+    assert contact_all_str in readme
+    assert f"${impact['oracle_profit']:,.0f}" in readme
+    assert f"{impact['pct_of_oracle_profit']:.2f}%" in readme
+
+    deciles = pd.read_csv(PROJECT_ROOT / "reports" / "decile_table.csv")
+    oof_top20 = deciles.loc[
+        (deciles["split"] == "oof_train") & (deciles["decile"] == 2), "cum_share_churners"
+    ].iloc[0] * 100
+    test_top20 = deciles.loc[
+        (deciles["split"] == "test_report_only") & (deciles["decile"] == 2), "cum_share_churners"
+    ].iloc[0] * 100
+    assert f"{oof_top20:.1f}%" in readme
+    assert f"{test_top20:.1f}%" in readme
+
+
+def test_readme_segment_numbers_match_reports():
+    readme = _readme_text()
+    segments = pd.read_csv(PROJECT_ROOT / "reports" / "segments.csv")
+    for _, row in segments.iterrows():
+        # Verify each segment's size and rounded churn percentage appear in README
+        size_token = str(int(row["size"]))
+        churn_pct = f"{row['churn_rate'] * 100:.1f}%"
+        assert re.search(rf"\b{size_token}\b.*{re.escape(churn_pct)}", readme), (
+            f"Missing segment stats ({size_token}, {churn_pct}) for {row['segment']} ({row['split']})"
+        )
