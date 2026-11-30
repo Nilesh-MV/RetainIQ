@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Nilesh-MV/RetainIQ/actions/workflows/ci.yml/badge.svg)](https://github.com/Nilesh-MV/RetainIQ/actions/workflows/ci.yml)
 
-Live demo: add the Streamlit Cloud URL here after deployment
+🔗 **Live Demo:** [Launch RetainIQ](https://retainiq-upgrade.streamlit.app/)
 
 RetainIQ predicts telecom customer churn (`7,032` cleaned records, `26.58%` churn) to prioritize retention offers using a locked-test pipeline designed to avoid leakage (split upfront, with preprocessing, resampling, calibration, and feature selection inside CV folds) and a multi-page Streamlit app.
 A shallow regularized XGBoost pipeline frozen before test evaluation achieves **PR-AUC `0.6580`** (95% CI `[0.6097, 0.7070]`) and **ROC-AUC `0.8417`** (`[0.8201, 0.8621]`) on the held-out test set (`n=1,407`); pairing scores with a profit-selected `0.25` threshold raises test recall from `0.5321` (at `0.50`) to **`0.8235`** (`[0.7870, 0.8620]`), a threshold effect rather than a model-family advantage.
