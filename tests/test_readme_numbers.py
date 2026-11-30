@@ -1,4 +1,5 @@
 """Verify that headline numbers in README.md and docs/resume_bullets.md match report artifacts."""
+from decimal import Decimal, ROUND_HALF_UP
 import json
 import re
 
@@ -13,6 +14,10 @@ def _readme_text() -> str:
 
 def _resume_text() -> str:
     return (PROJECT_ROOT / "docs" / "resume_bullets.md").read_text(encoding="utf-8")
+
+
+def _insights_text() -> str:
+    return (PROJECT_ROOT / "reports" / "insights.md").read_text(encoding="utf-8")
 
 
 def test_readme_metrics_match_reports():
@@ -104,3 +109,54 @@ def test_resume_bullets_numbers_match_reports():
     assert f"{test_dec2['cum_share_churners'] * 100:.0f}%" in resume
     assert f"{test_dec2['cum_lift']:.1f}x" in resume
     assert str(len(sens_grid)) in resume
+
+
+def _fmt_pct1(val: float) -> str:
+    pct = Decimal(str(val)) * Decimal("100")
+    return f"{pct.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}%"
+
+
+def test_readme_fairness_table_and_insights_match_reports():
+    readme = _readme_text()
+    fairness = pd.read_csv(PROJECT_ROOT / "reports" / "fairness_table.csv")
+    split_labels = {"oof_train_design": "Train OOF", "test_report_only": "Locked Test"}
+    for _, row in fairness.iterrows():
+        split_txt = split_labels[row["split"]]
+        recall_ci = (
+            f"{_fmt_pct1(row['recall'])} "
+            f"[{_fmt_pct1(row['recall_95ci_low'])}, {_fmt_pct1(row['recall_95ci_high'])}]"
+        )
+        fpr_ci = (
+            f"{_fmt_pct1(row['fpr'])} "
+            f"[{_fmt_pct1(row['fpr_95ci_low'])}, {_fmt_pct1(row['fpr_95ci_high'])}]"
+        )
+        expected_line = (
+            f"| {split_txt} | `{row['attribute']}` | {row['group_value']} | {int(row['group_size']):,} | "
+            f"{_fmt_pct1(row['actual_churn_rate'])} | {_fmt_pct1(row['share_flagged'])} | "
+            f"{recall_ci} | {fpr_ci} | {_fmt_pct1(row['mean_predicted_prob'])} |"
+        )
+        assert expected_line in readme
+
+    from retainiq.data import load_and_clean
+
+    df = load_and_clean()
+    tot_churn_rev = df.loc[df["Churn"] == 1, "MonthlyCharges"].sum()
+    mtm_fiber = df.loc[
+        (df["Churn"] == 1)
+        & (df["Contract"] == "Month-to-month")
+        & (df["InternetService"] == "Fiber optic"),
+        "MonthlyCharges",
+    ].sum()
+    mtm_fiber_early = df.loc[
+        (df["Contract"] == "Month-to-month")
+        & (df["InternetService"] == "Fiber optic")
+        & (df["tenure"] < 9),
+        "Churn",
+    ]
+    insights = _insights_text()
+    assert f"${tot_churn_rev:,.2f}/month" in insights
+    assert f"${mtm_fiber:,.2f}/month" in insights
+    assert f"{100.0 * mtm_fiber / tot_churn_rev:.2f}%" in insights
+    assert f"{mtm_fiber_early.mean() * 100:.2f}%" in insights
+    assert f"{int(mtm_fiber_early.sum())}" in insights
+    assert f"{len(mtm_fiber_early)}" in insights
