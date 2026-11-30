@@ -8,7 +8,7 @@ All numbers spoken below match `reports/claims_ledger.md`.
 - **On screen:** Show `README.md` top summary & Mermaid architecture diagram.
 - **Talking points:**
   - "RetainIQ predicts telecom customer churn on `7,032` cleaned IBM Telco records to decide **who** should receive a retention offer and **why**."
-  - "Instead of optimizing raw accuracy on an imbalanced `26.58%` churn dataset, we locked away a `1,407`-row stratified test set before tuning and froze a shallow XGBoost pipeline that catches **`82.35%`** of test churners (`PR-AUC 0.6580`, `ROC-AUC 0.8417`)."
+  - "Instead of optimizing raw accuracy on an imbalanced `26.58%` churn dataset, we locked away a `1,407`-row stratified test set before tuning and froze a shallow XGBoost pipeline (`PR-AUC 0.6580`, `ROC-AUC 0.8417`) paired with a profit-selected `0.25` threshold that raises test recall from `53.21%` (at `0.50`) to **`82.35%`**."
 
 ### 0:25 – 1:05 | Single-Customer Dashboard (`app/app.py`)
 - **On screen:** Open Streamlit Single-Customer view (`streamlit run app/app.py`). Select preset **"New fibre customer, month-to-month"** (`3` months tenure, Fiber optic, Electronic check, `$89/mo`), then toggle between **Frozen OOF threshold (`25.0%`)** and **Theoretical break-even (`27.8%`)**.
@@ -22,7 +22,7 @@ All numbers spoken below match `reports/claims_ledger.md`.
 - **On screen:** Click **`Model health`** tab showing CV vs. locked-test metrics, 95% bootstrap CIs, confusion matrix (`[[710, 323], [66, 308]]`), profit curve, calibration curve, and lift chart.
 - **Talking points:**
   - "Every number in `Model health` loads directly from `reports/frozen.json` and `reports/metrics.json`—nothing is hardcoded."
-  - "Under our illustrative assumptions, targeting at `0.25` simulates **`$23,890`** test profit (`49.14%` of the `$48,620` oracle) vs. losing **`-$3,030`** by offering everyone—and we explicitly flag that accuracy (`72.35%`) sits below the `73.42%` majority baseline by design to prioritize recall."
+  - "Under our illustrative assumptions, targeting at `0.25` simulates **`$23,890`** test profit (`49.14%` of the `$48,620` oracle) vs. **`$0`** for no outreach and a simulated **`-$3,030`** loss by offering everyone—and we explicitly flag that accuracy (`72.35%`) sits below the `73.42%` majority baseline by design to prioritize recall."
 
 ### 1:30 – 2:00 | Customer Portfolio Batch Page (`pages/1_Customer_Portfolio.py`)
 - **On screen:** Switch to **`Customer Portfolio`** in the left sidebar. Upload/check bundled Telco CSV, demonstrate the blank-`TotalCharges` consent checkbox, score all `7,032` rows, show priority-tier counts, probability histogram, ranked table, and CSV download button.

@@ -5,15 +5,15 @@
 ---
 
 ## 1. The Core Problem in One Minute
-Across `7,032` telecom customers with billing history, **`26.6%` (`1,869` customers)** cancelled service. Reaching out to every customer with a `$50` retention offer would **lose `$3,030`** on a `1,407`-customer cohort because nearly three-quarters of customers would stay anyway. Using RetainIQ to prioritize outreach to the highest-risk **`44.8%`** of customers identifies **`82.4%` (`308 of 374`) of churning customers** and simulates **`$23,890` in net retention value**—nearly half (**`49.1%`**) of the theoretical maximum (`$48,620`) achievable if we knew in advance exactly who would leave.
+Across `7,032` telecom customers with billing history, **`26.6%` (`1,869` customers)** cancelled service (`$139,130.85/month` in churned monthly charges). Under the illustrative cost assumptions above, reaching out to every customer with a `$50` retention offer would **simulate a `-$3,030` loss** on a `1,407`-customer cohort (compared with **`$0`** for doing nothing) because nearly three-quarters of customers would stay anyway. Using the frozen model paired with a profit-selected `0.25` threshold to target the highest-risk **`44.9%` (`44.85%`)** of customers identifies **`82.4%` (`308 of 374`) of churning customers** (vs. `53.2%` at a `0.50` threshold) and simulates **`$23,890` in illustrative net retention value**—**`49.1%`** of the theoretical oracle maximum (`$48,620`) vs. `$0` for no outreach and `-$3,030` for blanket outreach.
 
 ---
 
 ## 2. What Drives Customer Churn in the Data
 Three customer characteristics separate high-churn accounts from stable ones:
 1. **Contract commitment:** Customers on **month-to-month** plans churn at **`42.7%`**, nearly four times the rate of **one-year** contracts (**`11.3%`**) and fifteen times **two-year** contracts (**`2.8%`**).
-2. **Customer tenure:** Risk is heavily concentrated in the first year—new customers (`0–12` months) churn far more often than long-standing accounts (`49+` months), and **early-tenure fiber customers (`<9 months`) churn at `67.7%–74.5%`**.
-3. **Internet service & payment friction:** **Fiber optic** subscribers churn at **`41.9%`** versus **`19.0%`** for DSL and **`7.4%`** for phone-only accounts. Customers paying by **electronic check** churn at **`45.3%`**, compared with **`15.3%–16.7%`** for automatic bank-transfer or credit-card billing.
+2. **Customer tenure:** Newer customers (`0–12` months) churn at **`47.7%`** compared with **`9.5%`** for long-standing accounts (`49+` months), and **early-tenure fiber customers (`<9 months`) churn at `67.7%–74.5%`**.
+3. **Internet service, revenue exposure & payment friction:** **Fiber optic** subscribers churn at **`41.9%`** versus **`19.0%`** for DSL and **`7.4%`** for phone-only accounts (`$100,482.00/month`, or **`72.22%`** of the `$139,130.85/month` total churned monthly charges, comes from month-to-month fiber accounts). Customers paying by **electronic check** churn at **`45.3%`**, compared with **`15.3%–16.7%`** for automatic credit-card or bank-transfer billing.
 
 ---
 
@@ -27,7 +27,7 @@ Three customer characteristics separate high-churn accounts from stable ones:
 ---
 
 ## 4. When Retention Outreach Pays — and When It Stops Paying
-Under the baseline assumptions (`$600` retained value, `$50` offer cost, `30%` save rate), targeting flagged customers generates **`$23,890`** vs. **`-$3,030`** for blanket outreach and **`$0`** for doing nothing. Testing `210` cost/success/value combinations shows the targeting rule remains profitable and beats both naive alternatives in **`127 of 210` scenarios**:
+Under the baseline illustrative assumptions (`$600` retained value, `$50` offer cost, `30%` save rate), targeting flagged customers simulates **`$23,890`** vs. **`$0`** for doing nothing and **`-$3,030`** for blanket outreach. Testing `210` cost/success/value combinations shows the targeting rule remains profitable and beats both naive alternatives in **`127 of 210` scenarios**:
 - **When it stops paying (`78` scenarios):** If offer costs are too high relative to save rate and customer value—for instance, on a `$600` customer if a `$50` offer converts `15%` or fewer, or a `$100` offer converts `30%` or fewer—targeted outreach loses money and **doing nothing (`$0`) is better**.
 - **When blanket outreach beats targeting (`5` scenarios):** Only when offers are very cheap (`$25`) and highly persuasive (`40%–50%` save rate on `$600–$900` customers), where sending the offer to everyone is already profitable.
 

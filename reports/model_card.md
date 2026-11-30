@@ -9,7 +9,7 @@
 
 ## Intended Use
 - Prioritize existing telecom subscribers (`tenure >= 1`) for retention outreach campaigns and interactive risk/driver exploration in the RetainIQ Streamlit application (`app/app.py`, `app/pages/1_Customer_Portfolio.py`).
-- Portfolio demonstration of leak-free tabular ML engineering, cost-sensitive thresholding, explainability, and reproducibility.
+- Portfolio demonstration of tabular ML engineering designed to avoid leakage (upfront split plus strictly in-fold preprocessing, resampling, and tuning), cost-sensitive thresholding, explainability, and reproducibility.
 
 ## Out-of-Scope Uses
 - **Not for automated adverse actions:** Must not be used to deny service, raise prices, or alter credit/billing terms automatically.
@@ -20,7 +20,7 @@
 ## Dataset & Split
 - **Source:** Public IBM Telco Customer Churn sample (`data/WA_Fn-UseC_-Telco-Customer-Churn.csv`, `7,043` raw rows).
 - **Cleaning:** `load_and_clean()` coerces `TotalCharges` to numeric, drops `11` blank rows (`tenure == 0`) and duplicates, drops `customerID`, and maps `Churn` `Yes/No -> 1/0`, leaving **`7,032` rows × `19` features** (`26.58%` churn, `1,869` churners).
-- **Split:** Stratified 80/20 split (`split_data()`, `seed=42`) yielding **`5,625` training** and **`1,407` locked test** rows (`26.58%` churn in both).
+- **Split:** Stratified 80/20 split (`split_data()`, `seed=42`) producing **`5,625` training** and **`1,407` locked test** rows (`26.58%` churn in both).
 
 ## Training & Selection Procedure
 1. **CV design:** 5×3 `RepeatedStratifiedKFold` (`n_splits=5`, `n_repeats=3`, `seed=42`) on the training split only, primary scoring `average_precision` (PR-AUC).
@@ -40,7 +40,7 @@
 - **Accuracy note:** Test accuracy at `0.25` (`0.7235`) is intentionally below the majority-class accuracy (`0.7342`) because the cutoff targets expected retention value and recall rather than raw accuracy.
 
 ## Threshold Rationale (Illustrative Economics)
-Under `BUSINESS_ASSUMPTIONS` (`retained_value=$600`, `offer_cost=$50`, `offer_success=30%`), the theoretical break-even probability is `50 / (0.30 * 600) = 0.2778`. On the training OOF expected-profit curve, profit forms a flat plateau across `0.22–0.27` (`$101,790–$102,800`). Threshold **`0.25`** was frozen in the middle of that plateau rather than chasing a noisy peak (`0.24`), generating `$23,890` illustrative test profit (`49.14%` of the `$48,620` oracle) vs. `-$3,030` for contacting everyone.
+Under `BUSINESS_ASSUMPTIONS` (`retained_value=$600`, `offer_cost=$50`, `offer_success=30%`), the theoretical break-even probability is `50 / (0.30 * 600) = 0.2778`. On the training OOF expected-profit curve, profit forms a flat plateau across `0.22–0.27` (`$101,790–$102,800`). Threshold **`0.25`** was frozen in the middle of that plateau rather than chasing a noisy peak (`0.24`), simulating `$23,890` in illustrative test profit (`49.14%` of the `$48,620` oracle) vs. `$0` for no outreach and `-$3,030` for contacting everyone.
 
 ## Descriptive Fairness & Group Diagnostics (`reports/fairness_table.csv`)
 At frozen threshold `0.25` on the locked test set (1,000-bootstrap 95% CIs; **descriptive only, does not prove fairness or unfairness**):

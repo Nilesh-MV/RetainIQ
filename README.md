@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/Nilesh-MV/RetainIQ/actions/workflows/ci.yml/badge.svg)](https://github.com/Nilesh-MV/RetainIQ/actions/workflows/ci.yml)
 
-🔗 **Live Demo:** [Launch RetainIQ](https://retainiq-churn.streamlit.app)
+Live demo: add the Streamlit Cloud URL here after deployment
 
-RetainIQ predicts telecom customer churn (`7,032` cleaned records, `26.58%` churn) to prioritize retention offers using a leak-free, locked-test pipeline and a multi-page Streamlit app.
-A shallow regularized XGBoost pipeline frozen before test evaluation achieves **PR-AUC `0.6580`** (95% CI `[0.6097, 0.7070]`), **ROC-AUC `0.8417`** (`[0.8201, 0.8621]`), and **Recall `0.8235`** (`[0.7870, 0.8620]`) at a frozen `0.25` threshold on the held-out test set (`n=1,407`).
-Under **illustrative** economics (`$600` retained value, `$50` offer cost, `30%` success), targeting at `0.25` simulates **`$23,890`** test profit (**`49.14%`** of the `$48,620` oracle) vs. **`-$3,030`** for contacting everyone.
+RetainIQ predicts telecom customer churn (`7,032` cleaned records, `26.58%` churn) to prioritize retention offers using a locked-test pipeline designed to avoid leakage (split upfront, with preprocessing, resampling, calibration, and feature selection inside CV folds) and a multi-page Streamlit app.
+A shallow regularized XGBoost pipeline frozen before test evaluation achieves **PR-AUC `0.6580`** (95% CI `[0.6097, 0.7070]`) and **ROC-AUC `0.8417`** (`[0.8201, 0.8621]`) on the held-out test set (`n=1,407`); pairing scores with a profit-selected `0.25` threshold raises test recall from `0.5321` (at `0.50`) to **`0.8235`** (`[0.7870, 0.8620]`), a threshold effect rather than a model-family advantage.
+Under **illustrative** economics (`$600` retained value, `$50` offer cost, `30%` success), targeting at `0.25` simulates **`$23,890`** test profit (**`49.14%`** of the `$48,620` oracle) vs. **`$0`** for no outreach and **`-$3,030`** for contacting everyone.
 
 > Every metric and dollar figure in this README is traced in [reports/claims_ledger.md](reports/claims_ledger.md) and verified by [tests/test_readme_numbers.py](tests/test_readme_numbers.py).
 
@@ -61,7 +61,7 @@ All CV standard deviations below come from overlapping 5×3 repeated folds and a
 ## What I Tried That Did Not Help
 
 From `reports/experiments.csv` and OOF diagnostics on the `5,625`-row training split:
-- **Five domain features:** Adding `tenure_band` (`+0.0036`), `average_monthly_spend` (`+0.0003`), `internet_without_security_support` (`+0.0002`), `addon_count` (`-0.0001`), `contract_payment_interaction` (`-0.0001`), or all five together (`+0.0046`) yielded CV PR-AUC changes smaller than the CV std (`~0.014–0.016`), so all were excluded (`no clear gain`).
+- **Five domain features:** Adding `tenure_band` (`+0.0036`), `average_monthly_spend` (`+0.0003`), `internet_without_security_support` (`+0.0002`), `addon_count` (`-0.0001`), `contract_payment_interaction` (`-0.0001`), or all five together (`+0.0046`) produced CV PR-AUC changes smaller than the CV std (`~0.014–0.016`), so all were excluded (`no clear gain`).
 - **Imbalance resampling:** Neither `class_weight="balanced"` (`PR-AUC 0.6616`) nor in-pipeline `SMOTE` (`PR-AUC 0.6613`) improved ranking over `none` (`0.6627`); both merely shifted scores upward.
 - **Post-hoc calibration:** `CalibratedClassifierCV` (`sigmoid` OOF Brier `0.13463`, `isotonic` `0.13328`) did not improve on uncalibrated log-loss XGBoost (`0.13326`), so `none` was retained.
 - **Model family spread:** Tuned LR, RF, and XGBoost were statistically indistinguishable in CV PR-AUC (`0.6628` to `0.6710`, spread `< 1` CV std).
@@ -133,7 +133,7 @@ From `reports/experiments.csv` and OOF diagnostics on the `5,625`-row training s
 - **Stratified split (`src/retainiq/data.py`):** One 80/20 stratified split (`seed=42`) producing `5,625` training and `1,407` test rows (`26.58%` churn in both).
 - **Locked test set (commit proof):** `reports/frozen.json` was committed alone in `d018447` (*Freeze modelling choices before test evaluation*) **before** `reports/metrics.json` existed (`4f180f3`, *Step 1D: evaluate frozen model on test split once and update README*).
 - **Frozen-file integrity:** [reports/integrity.json](reports/integrity.json) records the exact SHA-256 hashes of `reports/frozen.json` and `reports/metrics.json` from commit `4f180f3`, enforced in CI by [tests/test_frozen_integrity.py](tests/test_frozen_integrity.py). Re-running `notebooks/05_modelling.ipynb` writes only to `reports/frozen_candidate.json` so it can never overwrite the frozen file; any intentional change to `reports/frozen.json` or `reports/metrics.json` requires a new commit that updates `reports/integrity.json` and explains why.
-- **Leakage prevention:** `FunctionTransformer`, `ColumnTransformer` (`OneHotEncoder`, `StandardScaler`), `SMOTE`, and `CalibratedClassifierCV` are executed strictly inside CV folds.
+- **Leakage safeguards:** `FunctionTransformer`, `ColumnTransformer` (`OneHotEncoder`, `StandardScaler`), `SMOTE`, and `CalibratedClassifierCV` are executed strictly inside CV folds.
 - **Reproducibility check:** `python scripts/train.py --check` rebuilds `models/final_model.pkl` (`0.453 MB`), `models/model_meta.json`, and `reports/tier_cutoffs.json` from `reports/frozen.json` and verifies test metrics match `reports/metrics.json` within `1e-4`.
 
 ---

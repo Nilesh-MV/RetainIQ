@@ -1,4 +1,4 @@
-"""Verify that headline numbers in README.md match generated report artifacts."""
+"""Verify that headline numbers in README.md and docs/resume_bullets.md match report artifacts."""
 import json
 import re
 
@@ -9,6 +9,10 @@ from retainiq.config import PROJECT_ROOT
 
 def _readme_text() -> str:
     return (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def _resume_text() -> str:
+    return (PROJECT_ROOT / "docs" / "resume_bullets.md").read_text(encoding="utf-8")
 
 
 def test_readme_metrics_match_reports():
@@ -64,3 +68,39 @@ def test_readme_segment_numbers_match_reports():
         assert re.search(rf"\b{size_token}\b.*{re.escape(churn_pct)}", readme), (
             f"Missing segment stats ({size_token}, {churn_pct}) for {row['segment']} ({row['split']})"
         )
+
+
+def test_resume_bullets_numbers_match_reports():
+    resume = _resume_text()
+    metrics = json.loads((PROJECT_ROOT / "reports" / "metrics.json").read_text())
+    impact = json.loads((PROJECT_ROOT / "reports" / "business_impact.json").read_text())["test"]
+    deciles = pd.read_csv(PROJECT_ROOT / "reports" / "decile_table.csv")
+    sens_grid = pd.read_csv(PROJECT_ROOT / "reports" / "sensitivity_grid.csv")
+
+    cis = metrics["bootstrap_95ci_1000"]
+    at_25 = metrics["at_frozen_threshold"]
+    at_50 = metrics["at_default_0.5_threshold"]
+
+    # PR-AUC (3 decimals + CI) and ROC-AUC (3 decimals)
+    assert f"{metrics['pr_auc']:.3f}" in resume
+    assert f"{cis['pr_auc_95ci'][0]:.3f}-{cis['pr_auc_95ci'][1]:.3f}" in resume
+    assert f"{metrics['roc_auc']:.3f}" in resume
+
+    # Recall at 0.25 and 0.50, precision at 0.25 and 0.50
+    assert f"{at_50['recall'] * 100:.0f}%" in resume
+    assert f"{at_25['recall'] * 100:.0f}%" in resume
+    assert f"{at_25['precision'] * 100:.0f}%" in resume
+    assert f"{at_50['precision'] * 100:.0f}%" in resume
+
+    # Simulated test profit, test row count, and no-outreach baseline
+    assert f"${impact['model_profit_at_frozen_threshold']:,.0f}" in resume
+    assert f"{metrics['test_rows']:,}" in resume
+    assert f"${impact['contact_none_profit']:,.0f}" in resume
+
+    # Top-20% held-out churner capture & lift, and sensitivity scenario count
+    test_dec2 = deciles.loc[
+        (deciles["split"] == "test_report_only") & (deciles["decile"] == 2)
+    ].iloc[0]
+    assert f"{test_dec2['cum_share_churners'] * 100:.0f}%" in resume
+    assert f"{test_dec2['cum_lift']:.1f}x" in resume
+    assert str(len(sens_grid)) in resume
