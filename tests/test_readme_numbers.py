@@ -147,16 +147,33 @@ def test_readme_fairness_table_and_insights_match_reports():
         & (df["InternetService"] == "Fiber optic"),
         "MonthlyCharges",
     ].sum()
-    mtm_fiber_early = df.loc[
+    mtm_fiber_all = df.loc[
         (df["Contract"] == "Month-to-month")
         & (df["InternetService"] == "Fiber optic")
         & (df["tenure"] < 9),
         "Churn",
     ]
+    fiber_all_lt9 = df.loc[
+        (df["InternetService"] == "Fiber optic") & (df["tenure"] < 9),
+        "Churn",
+    ]
+    fiber_all_mtm_share = (
+        df.loc[
+            (df["InternetService"] == "Fiber optic") & (df["tenure"] < 9),
+            "Contract",
+        ]
+        == "Month-to-month"
+    ).mean() * 100.0
     insights = _insights_text()
     assert f"${tot_churn_rev:,.2f}/month" in insights
     assert f"${mtm_fiber:,.2f}/month" in insights
     assert f"{100.0 * mtm_fiber / tot_churn_rev:.2f}%" in insights
-    assert f"{mtm_fiber_early.mean() * 100:.2f}%" in insights
-    assert f"{int(mtm_fiber_early.sum())}" in insights
-    assert f"{len(mtm_fiber_early)}" in insights
+    assert f"{fiber_all_lt9.mean() * 100:.2f}%" in insights
+    assert f"{int(fiber_all_lt9.sum())}" in insights
+    assert f"{len(fiber_all_lt9)}" in insights
+    assert f"{fiber_all_mtm_share:.2f}%" in insights
+    assert f"{mtm_fiber_all.mean() * 100:.2f}%" in insights
+    assert f"{int(mtm_fiber_all.sum())}" in insights
+    assert f"{len(mtm_fiber_all)}" in insights
+    assert "99.7%" in readme
+    assert "76.8%" in readme
