@@ -1,0 +1,8 @@
+{
+  "baseline_commit": "4f180f3",
+  "algorithm": "sha256",
+  "files": {
+    "reports/frozen.json": "b74157d709eb232a2512ebe97eebe3911aaa5c88be995d7a2f66e9a7f041f3de",
+    "reports/metrics.json": "5a0c8f3f3b3f1d51a0f7f27bba3186d1587d06071c6a42e16f487e6e14b4f490"
+  }
+}

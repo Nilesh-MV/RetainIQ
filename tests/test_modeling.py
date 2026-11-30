@@ -96,10 +96,22 @@ def test_decile_table_and_business_impact_match_metrics():
 
 def test_model_metadata_check_detects_mismatch(tmp_path):
     meta_file = tmp_path / "model_meta.json"
-    meta = write_model_metadata(meta_path=meta_file)
+    base_meta = write_model_metadata(meta_path=meta_file)
+    assert "python" in base_meta["versions"]
+    assert "numpy" in base_meta["versions"]
     assert check_model_metadata(meta_path=meta_file) == []
 
-    meta["versions"]["scikit-learn"] = "0.0.0"
-    meta_file.write_text(json.dumps(meta))
-    warnings = check_model_metadata(meta_path=meta_file)
-    assert any("scikit-learn" in w for w in warnings)
+    # Different Python (or pandas) version alone must NOT trigger a warning
+    py_only_meta = json.loads(json.dumps(base_meta))
+    py_only_meta["versions"]["python"] = "3.11.0"
+    py_only_meta["versions"]["pandas"] = "0.0.0"
+    meta_file.write_text(json.dumps(py_only_meta))
+    assert check_model_metadata(meta_path=meta_file) == []
+
+    # Checked ML libraries must each trigger a warning when mismatched
+    for pkg in ("scikit-learn", "xgboost", "numpy", "shap"):
+        bad_meta = json.loads(json.dumps(base_meta))
+        bad_meta["versions"][pkg] = "0.0.0"
+        meta_file.write_text(json.dumps(bad_meta))
+        warnings = check_model_metadata(meta_path=meta_file)
+        assert any(pkg in w for w in warnings), f"Expected warning for {pkg}"

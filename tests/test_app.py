@@ -1,11 +1,12 @@
 """Smoke tests for the RetainIQ single-customer dashboard."""
 
+import json
 import re
 
 from streamlit.testing.v1 import AppTest
 
+import retainiq.modeling as modeling_mod
 from retainiq.config import FINAL_MODEL_PATH, PROJECT_ROOT
-from retainiq.modeling import check_model_metadata
 
 APP = str(PROJECT_ROOT / "app" / "app.py")
 MODEL = str(FINAL_MODEL_PATH)
@@ -54,11 +55,7 @@ def test_app_loads_and_scores_valid_probabilities():
     assert FINAL_MODEL_PATH.is_file()
     at = fresh()
     assert not at.exception and not at.error
-    if check_model_metadata():
-        assert len(at.warning) == 1
-        assert "metadata mismatch" in at.warning[0].value
-    else:
-        assert not at.warning
+    assert not at.warning
 
     probs = [probability(at)]
     at.slider(key="tenure").set_value(60).run()
@@ -113,3 +110,33 @@ def test_threshold_toggle_and_unreachable_break_even():
     at.slider(key="offer_success").set_value(0.05).run()
     assert "No offer priority" in text(at)
     assert not at.exception
+
+
+def test_app_metadata_warning_only_for_checked_libraries(tmp_path, monkeypatch):
+    meta_file = tmp_path / "model_meta.json"
+    orig_check = modeling_mod.check_model_metadata
+    base_meta = modeling_mod.write_model_metadata(meta_path=meta_file)
+
+    monkeypatch.setattr(
+        modeling_mod,
+        "check_model_metadata",
+        lambda meta_path=meta_file: orig_check(meta_path=meta_file),
+    )
+
+    # Python minor version difference alone must NOT warn in the app
+    py_diff_meta = json.loads(json.dumps(base_meta))
+    py_diff_meta["versions"]["python"] = "3.11.9"
+    meta_file.write_text(json.dumps(py_diff_meta))
+    at_ok = fresh()
+    assert not at_ok.exception and not at_ok.error
+    assert not at_ok.warning
+
+    # Changed checked library version MUST trigger the app warning
+    lib_diff_meta = json.loads(json.dumps(base_meta))
+    lib_diff_meta["versions"]["numpy"] = "0.0.0"
+    meta_file.write_text(json.dumps(lib_diff_meta))
+    at_warn = fresh()
+    assert not at_warn.exception and not at_warn.error
+    assert len(at_warn.warning) == 1
+    assert "metadata mismatch" in at_warn.warning[0].value
+    assert "numpy" in at_warn.warning[0].value

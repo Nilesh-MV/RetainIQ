@@ -34,3 +34,6 @@ env/
 
 # Regenerated during model training; too large to ship
 models/random_forest.pkl
+
+# Generated when re-running notebook 05 so canonical reports/frozen.json is never overwritten
+reports/frozen_candidate.json

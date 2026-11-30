@@ -238,11 +238,15 @@ def compute_decile_table(y_true: np.ndarray, y_prob: np.ndarray) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
+METADATA_CHECKED_PACKAGES = ("scikit-learn", "xgboost", "numpy", "shap")
+
+
 def _runtime_versions() -> dict[str, str]:
     return {
         "python": platform.python_version(),
         "scikit-learn": sklearn.__version__,
         "xgboost": xgboost.__version__,
+        "numpy": np.__version__,
         "shap": shap.__version__,
         "pandas": pd.__version__,
     }
@@ -269,7 +273,7 @@ def check_model_metadata(
     meta_path: str | Path = MODEL_META_PATH,
     frozen_path: str | Path = FROZEN_PATH,
 ) -> list[str]:
-    """Compare installed versions and frozen.json hash against saved model_meta.json."""
+    """Compare checked ML package versions and frozen.json hash against model_meta.json."""
     mp = Path(meta_path)
     if not mp.is_file():
         return ["Model metadata file `models/model_meta.json` is missing; run `python scripts/train.py`."]
@@ -277,9 +281,10 @@ def check_model_metadata(
     warnings: list[str] = []
     current = _runtime_versions()
     saved = meta.get("versions", {})
-    for pkg, cur_ver in current.items():
+    for pkg in METADATA_CHECKED_PACKAGES:
+        cur_ver = current.get(pkg)
         sav_ver = saved.get(pkg)
-        if sav_ver and sav_ver != cur_ver:
+        if sav_ver and cur_ver and sav_ver != cur_ver:
             warnings.append(f"{pkg} version mismatch: trained with {sav_ver}, running {cur_ver}.")
     fp = Path(frozen_path)
     if fp.is_file() and meta.get("frozen_json_sha256"):

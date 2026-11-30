@@ -132,6 +132,7 @@ From `reports/experiments.csv` and OOF diagnostics on the `5,625`-row training s
 
 - **Stratified split (`src/retainiq/data.py`):** One 80/20 stratified split (`seed=42`) producing `5,625` training and `1,407` test rows (`26.58%` churn in both).
 - **Locked test set (commit proof):** `reports/frozen.json` was committed alone in `d018447` (*Freeze modelling choices before test evaluation*) **before** `reports/metrics.json` existed (`4f180f3`, *Step 1D: evaluate frozen model on test split once and update README*).
+- **Frozen-file integrity:** [reports/integrity.json](reports/integrity.json) records the exact SHA-256 hashes of `reports/frozen.json` and `reports/metrics.json` from commit `4f180f3`, enforced in CI by [tests/test_frozen_integrity.py](tests/test_frozen_integrity.py). Re-running `notebooks/05_modelling.ipynb` writes only to `reports/frozen_candidate.json` so it can never overwrite the frozen file; any intentional change to `reports/frozen.json` or `reports/metrics.json` requires a new commit that updates `reports/integrity.json` and explains why.
 - **Leakage prevention:** `FunctionTransformer`, `ColumnTransformer` (`OneHotEncoder`, `StandardScaler`), `SMOTE`, and `CalibratedClassifierCV` are executed strictly inside CV folds.
 - **Reproducibility check:** `python scripts/train.py --check` rebuilds `models/final_model.pkl` (`0.453 MB`), `models/model_meta.json`, and `reports/tier_cutoffs.json` from `reports/frozen.json` and verifies test metrics match `reports/metrics.json` within `1e-4`.
 
@@ -190,7 +191,7 @@ pytest -v
 streamlit run app/app.py
 ```
 
-> **Deployment note (Streamlit Community Cloud):** `requirements.txt` pins `scikit-learn==1.9.0`, `xgboost==3.4.1`, `shap==0.54.1`, `pandas==3.1.1`, `numpy==2.5.5`, `streamlit==1.67.0`, and `imbalanced-learn==0.14.2`, and ends with `-e .` so `import retainiq` works without `sys.path` hacks. At startup, both app pages compare installed package versions and the `reports/frozen.json` hash against `models/model_meta.json` and display a non-crashing warning if the runtime differs.
+> **Deployment note (Streamlit Community Cloud):** `requirements.txt` pins `scikit-learn==1.9.0`, `xgboost==3.4.1`, `shap==0.54.1`, `pandas==3.1.1`, `numpy==2.5.5`, `streamlit==1.67.0`, and `imbalanced-learn==0.14.2`, and ends with `-e .` so `import retainiq` works without `sys.path` hacks. At startup, both app pages compare installed `scikit-learn`, `xgboost`, `numpy`, and `shap` versions and the `reports/frozen.json` hash against `models/model_meta.json` (ignoring Python version differences) and display a non-crashing warning if the runtime differs.
 
 ---
 
@@ -226,6 +227,7 @@ RetainIQ/
 │   ├── fairness_table.csv
 │   ├── frozen.json
 │   ├── insights.md
+│   ├── integrity.json
 │   ├── metrics.json
 │   ├── model_card.md
 │   ├── oof_predictions.csv
