@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 *.pyo
+*.egg-info/
+build/
+dist/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -27,3 +30,10 @@ env/
 
 # Temporary files
 *.log
+.pytest_cache/
+
+# Regenerated during model training; too large to ship
+models/random_forest.pkl
+
+# Generated when re-running notebook 05 so canonical reports/frozen.json is never overwritten
+reports/frozen_candidate.json

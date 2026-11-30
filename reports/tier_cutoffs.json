@@ -1,0 +1,11 @@
+{
+  "source": "reports/oof_predictions.csv (prob_selected)",
+  "method": "training_oof_risk_deciles",
+  "medium_min": 0.1789,
+  "high_min": 0.5169,
+  "definition": {
+    "Low": "p < 0.1789 (OOF deciles 6-10, bottom 50% risk)",
+    "Medium": "0.1789 <= p < 0.5169 (OOF deciles 3-5)",
+    "High": "p >= 0.5169 (OOF deciles 1-2, top 20% risk)"
+  }
+}
